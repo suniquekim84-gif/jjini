@@ -381,8 +381,13 @@
       ready = true;
       /* 첫 동기화가 끝난 뒤에야 아킬레스건 벌점을 계산합니다 —
          이 기기에 남아 있던 옛 기록이 아니라 서버와 맞춘 기록 위에서 한 번만 깎이도록 */
+      var settled = null;
       if (window.FamilyStore && typeof window.FamilyStore.settlePenalties === 'function') {
-        window.FamilyStore.settlePenalties();
+        settled = window.FamilyStore.settlePenalties();
+      }
+      if (settled && settled.length) {
+        /* 방금 깎은 기록을 서버에도 바로 올려, 폰·태블릿이 같은 별을 보게 합니다 */
+        push();
       }
       connectRealtime();
       startPolling();
