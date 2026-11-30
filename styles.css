@@ -945,7 +945,9 @@ input { font: inherit; color: inherit; }
   font-size: 14.5px;
   color: #4B3B31;
   letter-spacing: -0.2px;
-  word-break: break-word;
+  /* 단어 중간에서 끊기지 않게 (예: '아킬레스건 운동하기 (총 3세트)') */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   line-height: 1.35;
 }
 
