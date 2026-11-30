@@ -3467,3 +3467,119 @@ body {
 
 #note-date-hint { color: #B56F87; font-weight: 700; }
 #note-date-hint[hidden] { display: none; }
+
+/* ===================== ⏰ 정각 알림 배너 ===================== */
+/* 머리글 바로 아래(위로 스크롤해 머리글이 없으면 화면 맨 위)에 떠 있어요.
+   위치(top)는 reminder.js 가 머리글 높이를 재서 넣어 줍니다.
+   닫기(✕) 또는 45초 뒤, 누르면 '준비' 탭으로 이동합니다. */
+.reminder-banner {
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(520px, calc(100vw - 24px));
+  padding: 9px 10px 9px 12px;
+  border-radius: 20px;
+  border: 1.6px solid #F2D79C;
+  background: linear-gradient(160deg, #FFF9E8 0%, #FFF3D6 100%);
+  box-shadow: var(--shadow-lg), inset 0 1px 0 #fff;
+  transform: translateX(-50%) translateY(-12px);
+  opacity: 0;
+  transition: transform .26s ease, opacity .26s ease;
+}
+.reminder-banner[hidden] { display: none; }
+.reminder-banner.is-show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+.reminder-main {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font-body);
+  color: var(--ink);
+}
+
+.reminder-bell {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #FDEBC0;
+  font-size: 16px;
+  line-height: 1;
+  animation: reminderRing 1.6s ease-in-out 2;
+}
+@keyframes reminderRing {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(-12deg); }
+  40% { transform: rotate(10deg); }
+  60% { transform: rotate(-6deg); }
+  80% { transform: rotate(4deg); }
+}
+
+.reminder-text { display: flex; flex-direction: column; min-width: 0; }
+.reminder-time {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  color: #B58523;
+  letter-spacing: .2px;
+}
+.reminder-msg {
+  font-size: 13px;
+  font-weight: 700;
+  color: #5A4638;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+
+.reminder-close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid #EDDDB8;
+  background: #FFFDF7;
+  color: #A08C7A;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* 설정 시트 안 — ⏰ 준비 시간 음성 알림 */
+.reminder-toggle[aria-pressed="false"] {
+  background: #FBF5EA;
+  color: #A08C7A;
+}
+.reminder-body[hidden] { display: none; }
+
+.reminder-row {
+  margin-top: 11px;
+}
+.reminder-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #8A7563;
+}
+.reminder-row .chip-wrap { margin-top: 6px; }
+.reminder-next {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #FFF7E2;
+  color: #9A8368;
+}
+.reminder-device-note { color: #B08544; font-weight: 700; }
+#btn-reminder-test { margin-top: 10px; }

@@ -11,6 +11,7 @@
   var Books = window.FamilyBooks;
   var Weather = window.FamilyWeather;
   var Sound = window.FamilySound;
+  var Reminder = window.FamilyReminder;
 
   var DAYS = ['일', '월', '화', '수', '목', '금', '토'];
   var TINTS = { jjini: '' };
@@ -1226,6 +1227,7 @@
   function renderSettings() {
     byId('city-current').textContent = state.settings.place.name;
     renderSoundUI();
+    if (Reminder && Reminder.renderSettings) Reminder.renderSettings();
 
     byId('city-presets').innerHTML = Weather.PRESETS.map(function (p) {
       var active = p.name === state.settings.place.name;
@@ -1569,6 +1571,37 @@
       var on = Sound.toggle();
       renderSoundUI();
       toast(on ? '효과음을 켰어요 🔊' : '효과음을 껐어요 🔇');
+      /* 알림 설정 안내 문구도 함께 맞춰요 */
+      if (Reminder && Reminder.renderSoundHint) Reminder.renderSoundHint();
+    },
+
+    'toggle-reminder': function () {
+      if (!Reminder) return;
+      var on = Reminder.toggle();
+      toast(on ? '⏰ 이 기기에서 알림을 켰어요' : '🔕 이 기기에서 알림을 껐어요');
+    },
+
+    'reminder-set': function (el) {
+      if (!Reminder) return;
+      Reminder.set(el.dataset.field, el.dataset.value);
+    },
+
+    'test-reminder': function () {
+      if (!Reminder) return;
+      var wasOn = Reminder.config().on;
+      var res = Reminder.test();
+      if (!res.speech) toast('이 브라우저에서는 음성을 읽을 수 없어요');
+      else if (!wasOn) toast('이 기기 알림은 꺼져 있어요 · 켜면 정각에 울려요');
+    },
+
+    'dismiss-reminder': function () {
+      if (Reminder) Reminder.dismiss();
+    },
+
+    'reminder-go': function () {
+      if (Reminder) Reminder.dismiss();
+      closeSheets();
+      applyTab('prep');
     },
 
     'share': function () {
@@ -2234,6 +2267,7 @@
       });
       setInterval(tick, 30000);
       setInterval(refreshPrepTimers, 15000);
+      if (Reminder && Reminder.start) Reminder.start();
       weatherTimer = setInterval(function () { loadWeather(false); }, 20 * 60 * 1000);
     });
 

@@ -78,6 +78,18 @@
     </div>
   </header>
 
+  <!-- ================= ⏰ 정각 알림 배너 ================= -->
+  <div class="reminder-banner" id="reminder-banner" role="alert" aria-live="assertive" hidden>
+    <button class="reminder-main" type="button" data-action="reminder-go" aria-label="준비 탭으로 가기">
+      <span class="reminder-bell" aria-hidden="true">🔔</span>
+      <span class="reminder-text">
+        <strong class="reminder-time" id="reminder-time">21:00</strong>
+        <span class="reminder-msg" id="reminder-msg">자, 이제 씻을 시간입니다!</span>
+      </span>
+    </button>
+    <button class="reminder-close" type="button" data-action="dismiss-reminder" aria-label="알림 닫기">✕</button>
+  </div>
+
   <!-- ================= PAGE 1 · 오늘 ================= -->
   <div class="page" id="page-today" data-page="today">
 
@@ -345,6 +357,31 @@
       </div>
 
       <div class="field-group">
+        <h3 class="field-title">⏰ 이 기기에서 준비 시간 음성 알림</h3>
+        <p class="field-hint">화면을 켜 두고 대시보드를 열어 둔 동안, 정각에 차임벨과 음성으로 알려 드려요</p>
+        <button class="btn btn-light btn-wide reminder-toggle" data-action="toggle-reminder" id="btn-reminder-setting" aria-pressed="false">🔕 이 기기에서 알림 꺼짐</button>
+        <p class="field-hint reminder-device-note">설정은 이 기기에만 저장돼요 (태블릿에서만 켜 두면 폰에서는 안 울려요)</p>
+        <div class="reminder-body" id="reminder-body">
+          <div class="reminder-row">
+            <span class="reminder-label">등교 준비</span>
+            <div class="chip-wrap" id="reminder-school-chips"></div>
+          </div>
+          <div class="reminder-row">
+            <span class="reminder-label">학원 알림</span>
+            <div class="chip-wrap" id="reminder-academy-chips"></div>
+          </div>
+          <div class="reminder-row">
+            <span class="reminder-label">취침 준비</span>
+            <div class="chip-wrap" id="reminder-bed-chips"></div>
+          </div>
+          <p class="field-hint reminder-next" id="reminder-next">오늘 알림을 확인하는 중…</p>
+          <button class="btn btn-light btn-wide" data-action="test-reminder" id="btn-reminder-test">🔔 알림 테스트</button>
+          <p class="field-hint" id="reminder-sound-hint">차임벨과 음성으로 알려 드려요</p>
+          <p class="field-hint">테스트는 알림이 꺼져 있어도 한 번은 소리가 나요 (켜기 전에 소리를 확인해 보세요)</p>
+        </div>
+      </div>
+
+      <div class="field-group">
         <h3 class="field-title">홈 화면에 추가</h3>
         <p class="field-hint">
           아이폰 사파리: 공유 → <b>홈 화면에 추가</b><br />
@@ -604,6 +641,7 @@
 <script src="js/lock.js"></script>
 <script src="js/weather.js"></script>
 <script src="js/sound.js"></script>
+<script src="js/reminder.js"></script>
 <script src="js/app.js"></script>
 <script src="js/sync.js"></script>
 </body>

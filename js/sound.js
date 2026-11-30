@@ -7,6 +7,7 @@
    · 체크 해제 playUncheck() 아주 작고 낮은 '톡' (일부러 조용하게)
    · 축하      playSuccess() 팡파레 화음 + 짧은 박수 소리
    · 박수만    playClap()    박수 소리만
+   · 알림      playReminder() 정각 차임벨 (세 음이 올라가고 마지막 음이 길게 남아요)
 
    켜고 끄는 설정은 이 기기의 localStorage('jjini.sound.v1')에 남습니다.
    값이 'off' 일 때만 꺼지고, 그 밖에는 켜짐이 기본이에요.
@@ -40,9 +41,10 @@
     return ctx;
   }
 
-  /* 모바일 브라우저는 첫 터치 전에 오디오를 잠가 두므로, 소리를 낼 때마다 깨워 둡니다. */
-  function live() {
-    if (!on) return null;
+  /* 모바일 브라우저는 첫 터치 전에 오디오를 잠가 두므로, 소리를 낼 때마다 깨워 둡니다.
+     force 는 알림 '테스트'처럼 소리 설정과 상관없이 한 번 들려 줄 때만 씁니다. */
+  function live(force) {
+    if (!on && !force) return null;
     var c = context();
     if (!c) return null;
     if (c.state === 'suspended' && typeof c.resume === 'function') {
@@ -199,6 +201,19 @@
       clap(c, t + 0.00, 0.15);
       clap(c, t + 0.13, 0.13);
       clap(c, t + 0.28, 0.11);
+    },
+
+    /** 정각 알림 차임벨 — 세 음이 올라가고 마지막 음이 길게 남습니다.
+        울린 길이(ms)를 돌려주어, 이어지는 음성 안내를 그 뒤에 읽을 수 있게 합니다. */
+    playReminder: function (force) {
+      var c = live(!!force);
+      if (!c) return 0;
+      var t = c.currentTime + 0.03;
+      bell(c, t + 0.00, 783.99, 0.17, 0.26);    /* 솔 */
+      bell(c, t + 0.20, 1046.50, 0.19, 0.30);   /* 높은 도 */
+      bell(c, t + 0.42, 1318.51, 0.21, 0.95);   /* 미 */
+      bell(c, t + 0.42, 1046.50, 0.08, 0.70);   /* 도 — 살짝 겹쳐 맑게 */
+      return 1500;
     }
   };
 
