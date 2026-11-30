@@ -20,8 +20,12 @@
 
   /* 매일 아킬레스건 운동 — 보상 트래커(재능/문제집/독서)와 상관없는 건강 루틴입니다. */
   var ACHILLES_ROUTINE_ID = 'r_jj_achilles';
-  var ACHILLES_PENALTY = 2;   /* 안 하면 별 2개가 깎이는 규칙 (지금은 문구로만 알려 줘요) */
+  var ACHILLES_PENALTY = 2;   /* 안 하면 다음 날 별 2개가 깎이는 규칙 */
   var ACHILLES_ROUTINE = { id: ACHILLES_ROUTINE_ID, text: '아킬레스건 운동하기 (총 3세트)', repeat: 'daily', group: 'health', penalty: ACHILLES_PENALTY };
+
+  /* 아킬레스건 운동 자동 차감 규칙을 적용하는 첫 날. 이 날 이전(11/29까지) 기록은
+     절대 소급해서 깎지 않습니다. (규칙을 정한 날 = 2026-11-30, 그날 못 하면 12/1에 깎여요) */
+  var PENALTY_START = '2026-11-30';
 
   /* 2026-11-23(월)·2026-11-24(화) 완료 기록 채우기 (사용자 요청 "월화 모든거 다 채워줘")
      그 두 날에 하던 루틴(재능 국어·수학, 한자어휘, 역사, 독서 30분)을 모두 완료로 채웁니다.
@@ -217,6 +221,9 @@
       stamps: { jjini: {} },
       /* 🎁 받은 보상 기록 (별 200개 → 닌텐도 게임처럼 별을 써서 받은 것) */
       claims: [],
+      /* ⚠️ 아킬레스건 운동 미완료 벌점 기록 — { jjini: { '2026-11-30': 2 } }
+         날짜마다 "이미 깎았다"는 표시라서 폰·태블릿 어느 기기에서 열어도 한 번만 깎입니다. */
+      penalties: {},
       /* 💌 엄마·아빠 한마디 (없으면 빈 값) — 날짜별 누적 기록 + 오늘 화면용 사본 */
       parentNotesByDate: {},
       parentNotes: blankNotes(),
@@ -273,6 +280,103 @@
     return base;
   }
 
+  /* ---------------- 아킬레스건 운동 미완료 벌점 ----------------
+     규칙: 2026-11-30 ~ 어제 사이의 날 중 아킬레스건 운동을 하지 않은 날은 별 2개가 깎입니다.
+       · 11/29 이전 기록은 절대 소급해서 깎지 않습니다.
+       · 한 날짜는 한 번만 깎습니다. 깎은 날짜를 state.penalties 에 남기기 때문에
+         폰·태블릿을 번갈아 열거나 새로고침해도 두 번 깎이지 않습니다.
+       · 나중에 그날 운동을 체크하면 깎였던 별을 돌려주고 기록을 지웁니다.
+     (state.penalties[memberId][날짜] = 그날 실제로 깎인 별 개수 — 별이 모자라 덜 깎였을 수 있어요) */
+  var penaltyNotices = [];      /* 이번 실행에서 새로 깎은 날 — 화면에서 토스트로 한 번만 알려 줘요 */
+  var announcedPenalties = {};  /* 이미 알려 준 날 (앱을 켜 둔 채 다시 계산되어도 두 번 말하지 않아요) */
+
+  /** 깎을 수 있는 날짜인가 (규칙 시작일 이상 · 오늘 이전) */
+  function isPenaltyDate(dateISO, today) {
+    var t = today || todayISO();
+    return dateISO >= PENALTY_START && dateISO < t;
+  }
+
+  /** 저장된 벌점 기록을 깔끔하게 다듬습니다 */
+  function normalizePenalties(src) {
+    var out = {};
+    if (!src || typeof src !== 'object') return out;
+    Object.keys(src).forEach(function (id) {
+      var book = src[id];
+      if (!book || typeof book !== 'object') return;
+      var clean = {};
+      Object.keys(book).forEach(function (date) {
+        if (!NOTE_DATE_RE.test(date)) return;
+        var n = Number(book[date]);
+        if (!isFinite(n) || n < 0) return;
+        clean[date] = Math.min(ACHILLES_PENALTY, Math.floor(n));
+      });
+      if (Object.keys(clean).length) out[id] = clean;
+    });
+    return out;
+  }
+
+  function penaltyBookOf(st, memberId) {
+    if (!st.penalties || typeof st.penalties !== 'object') st.penalties = {};
+    var book = st.penalties[memberId];
+    if (!book || typeof book !== 'object') book = st.penalties[memberId] = {};
+    return book;
+  }
+
+  /** 그날 할 일 목록에 있는 아킬레스건 운동 줄 (없으면 null) */
+  function achillesTaskOf(st, memberId, dateISO) {
+    var day = st.days && st.days[dateISO];
+    var list = day && day.tasks && day.tasks[memberId];
+    if (!Array.isArray(list)) return null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === ACHILLES_ROUTINE_ID) return list[i];
+    }
+    return null;
+  }
+
+  /** 미완료로 넘어간 날의 별을 한 번씩 깎습니다. 새로 깎은 날 목록을 돌려줘요. */
+  function settleAchilles(st) {
+    var applied = [];
+    if (!st || !Array.isArray(st.members)) return applied;
+    var today = todayISO();
+    if (!(PENALTY_START < today)) return applied;   /* 오늘이 규칙 첫날이면 아직 깎을 날이 없어요 */
+    var due = Object.keys(st.days || {}).filter(function (d) { return isPenaltyDate(d, today); }).sort();
+    if (!due.length) return applied;
+
+    st.members.forEach(function (m) {
+      if (!m || !m.id) return;
+      var book = penaltyBookOf(st, m.id);
+      due.forEach(function (d) {
+        var task = achillesTaskOf(st, m.id, d);
+        if (!task || task.done === true) return;     /* 그날 그 줄이 없거나 이미 했으면 그대로 */
+        /* 이미 깎았는지 — 기록(penalties)과 그날 할 일 줄의 표시를 둘 다 봐요.
+           (예전 버전 앱이 깎은 기록을 모르고 지나가도 그날 할 일에 남은 표시로 알아챕니다) */
+        var paid = book[d] != null
+          ? book[d]
+          : (task.penaltyPaid != null
+            ? Math.min(ACHILLES_PENALTY, Math.max(0, Math.floor(Number(task.penaltyPaid) || 0)))
+            : null);
+        if (paid != null) {
+          if (book[d] == null) book[d] = paid;
+          return;
+        }
+        var deducted = Math.min(ACHILLES_PENALTY, Math.max(0, Math.floor(m.stars || 0)));
+        m.stars = Math.max(0, (m.stars || 0) - ACHILLES_PENALTY);
+        book[d] = deducted;
+        task.penaltyPaid = deducted;
+        applied.push({ member: m.id, date: d, deducted: deducted });
+      });
+      if (!Object.keys(book).length) delete st.penalties[m.id];
+    });
+
+    applied.forEach(function (item) {
+      var key = item.member + '|' + item.date;
+      if (announcedPenalties[key]) return;
+      announcedPenalties[key] = true;
+      penaltyNotices.push(item);
+    });
+    return applied;
+  }
+
   /* ---------------- 상태 로드 ---------------- */
   var state = null;
   var listeners = [];
@@ -320,6 +424,8 @@
       delete routines[id];
       delete stamps[id];
     });
+    var penalties = normalizePenalties(data.penalties);
+    Object.keys(REMOVED_MEMBERS).forEach(function (id) { delete penalties[id]; });
     Object.keys(data.days || {}).forEach(function (d) {
       var src = data.days[d] || {};
       var tasks = Object.assign({}, src.tasks || {});
@@ -358,6 +464,8 @@
       stamps: Object.assign({}, base.stamps, stamps),
       /* 🎁 받은 보상 기록 */
       claims: Array.isArray(data.claims) ? data.claims : [],
+      /* ⚠️ 아킬레스건 운동 미완료 벌점 기록 (다른 기기 기록과 함께 옵니다) */
+      penalties: penalties,
       /* SCHEMA 11 — 💌 엄마·아빠 한마디를 날짜별로 보관합니다 (아래에서 채웁니다) */
       parentNotesByDate: {},
       parentNotes: blankNotes(),
@@ -627,10 +735,37 @@
       if (!task) return null;
       var m = findMember(memberId);
       task.done = !task.done;
+      var refunded = 0;   /* 뒤늦게 체크해서 돌려받은 별 */
+      var charged = 0;    /* 다시 해제해서 새로 깎인 별 */
       if (m) m.stars = Math.max(0, (m.stars || 0) + (task.done ? 1 : -1));
+
+      /* 아킬레스건 운동 — 지난날 것을 뒤늦게 체크/해제하면 벌점도 함께 맞춰요 */
+      if (task.id === ACHILLES_ROUTINE_ID && m && isPenaltyDate(date)) {
+        if (task.done) {
+          var paidBook = state.penalties && state.penalties[memberId];
+          var paid = paidBook && paidBook[date] != null ? Number(paidBook[date]) || 0
+            : (task.penaltyPaid != null ? Number(task.penaltyPaid) || 0 : null);
+          if (paid != null && paid > 0) {
+            refunded = paid;
+            m.stars = Math.max(0, (m.stars || 0) + refunded);
+          }
+          if (paidBook && paidBook[date] != null) {
+            delete paidBook[date];
+            if (!Object.keys(paidBook).length) delete state.penalties[memberId];
+          }
+          delete task.penaltyPaid;
+        } else {
+          var book = penaltyBookOf(state, memberId);
+          charged = Math.min(ACHILLES_PENALTY, Math.max(0, Math.floor(m.stars || 0)));
+          m.stars = Math.max(0, (m.stars || 0) - ACHILLES_PENALTY);
+          book[date] = charged;
+          task.penaltyPaid = charged;
+        }
+      }
+
       var stamped = syncAutoStamp(memberId, date);
       persist(false);
-      return { done: task.done, stamped: stamped };
+      return { done: task.done, stamped: stamped, refunded: refunded, charged: charged };
     },
 
     addTask: function (memberId, text, repeat) {
@@ -876,6 +1011,29 @@
       try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 용량 초과 등 */ }
       notify();
       return state;
+    },
+
+    /** ⚠️ 아킬레스건 운동 미완료 벌점 정리 — 앱을 열 때·날짜가 바뀔 때·다른 기기 기록을 받을 때 부릅니다.
+        새로 깎은 날 목록을 돌려줘요 (화면에서는 토스트로 한 번 알려 줘요). */
+    settlePenalties: function () {
+      if (!state) return [];
+      var applied = settleAchilles(state);
+      if (applied.length) { persist(true); notify(); }
+      return applied;
+    },
+
+    /** 아직 알리지 않은 차감 소식 꺼내기 (토스트용 · 한 번 꺼내면 비워져요) */
+    takePenaltyNotices: function () {
+      var list = penaltyNotices.slice();
+      penaltyNotices.length = 0;
+      return list;
+    },
+
+    /** 그날 아킬레스건 운동으로 이미 깎인 별 개수 (벌점 기록이 없으면 null) */
+    penaltyOn: function (memberId, dateISO) {
+      var book = state && state.penalties && state.penalties[memberId];
+      if (!book || book[dateISO] == null) return null;
+      return Number(book[dateISO]) || 0;
     },
 
     reset: function () {

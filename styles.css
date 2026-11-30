@@ -740,6 +740,72 @@ input { font: inherit; color: inherit; }
 .school-section > .btn { margin-top: 10px; }
 .school-section > .btn[hidden] { display: none; }
 
+/* 이번 주 학교 시간표 시트 — 월~금을 하루짜리 카드로 이어서 */
+.school-week {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.sw-day {
+  padding: 10px 12px 12px;
+  border-radius: 18px;
+  border: 1px solid #E4EDF8;
+  background: linear-gradient(170deg, #FFFFFF 0%, #FBFDFF 100%);
+}
+.sw-day.is-today {
+  border-color: #F3CFDD;
+  background: linear-gradient(170deg, #FFF7FA 0%, #FFFFFF 100%);
+  box-shadow: 0 4px 14px rgba(226, 138, 170, .12);
+}
+
+.sw-day-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sw-day-name {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 9px;
+  background: #EFF6FF;
+  color: #4E6B8A;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.sw-day.is-today .sw-day-name { background: #FFE7EF; color: #C0556F; }
+.sw-day-date {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #7C8FA3;
+  letter-spacing: -0.2px;
+}
+.sw-today {
+  flex: none;
+  font-size: 10px;
+  font-weight: 800;
+  color: #C0556F;
+  background: #FFE1EA;
+  border-radius: 999px;
+  padding: 2px 7px;
+  letter-spacing: -0.2px;
+}
+.sw-day-meta {
+  margin-left: auto;
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #A6B5C4;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+}
+.sw-day .school-periods { margin-top: 8px; }
+
 /* 준비 탭 — 오늘 학교 준비물 묶음 */
 .prep-group-label {
   display: flex;

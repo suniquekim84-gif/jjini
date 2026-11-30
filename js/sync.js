@@ -379,6 +379,11 @@
 
     syncOnce(true).then(function () {
       ready = true;
+      /* 첫 동기화가 끝난 뒤에야 아킬레스건 벌점을 계산합니다 —
+         이 기기에 남아 있던 옛 기록이 아니라 서버와 맞춘 기록 위에서 한 번만 깎이도록 */
+      if (window.FamilyStore && typeof window.FamilyStore.settlePenalties === 'function') {
+        window.FamilyStore.settlePenalties();
+      }
       connectRealtime();
       startPolling();
     });

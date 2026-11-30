@@ -15,7 +15,7 @@
 
   var DAYS = ['일', '월', '화', '수', '목', '금', '토'];
   var TINTS = { jjini: '' };
-  var SHEETS = ['sheet-settings', 'sheet-calendar', 'sheet-timetable', 'sheet-task', 'sheet-lecture', 'sheet-book', 'sheet-note', 'sheet-book-archive', 'sheet-note-archive'];
+  var SHEETS = ['sheet-settings', 'sheet-calendar', 'sheet-timetable', 'sheet-school-week', 'sheet-task', 'sheet-lecture', 'sheet-book', 'sheet-note', 'sheet-book-archive', 'sheet-note-archive'];
   var TABS = ['today', 'prep', 'todo', 'lecture'];
   var currentTab = 'today';
 
@@ -380,6 +380,68 @@
     btn.textContent = '오늘로 돌아가기';
   }
 
+  /* ---------------- 이번 주 학교 시간표 (월~금 한눈에) ---------------- */
+  function schoolWeekList() {
+    var week = Sched.schoolWeek;
+    if (!week || !week.days) return [];
+    return Object.keys(week.days).sort().map(function (date) {
+      return { date: date, entry: week.days[date] || {} };
+    });
+  }
+
+  function renderSchoolWeek() {
+    var body = byId('school-week-body');
+    if (!body) return;
+    var days = schoolWeekList();
+    var today = Store.todayISO();
+
+    function md(date) {
+      var dd = Store.parseDate(date);
+      return (dd.getMonth() + 1) + '/' + dd.getDate();
+    }
+
+    var hint = byId('school-week-hint');
+    var first = days[0];
+    var last = days[days.length - 1];
+    var range = first && last
+      ? md(first.date) + '(' + DAYS[Store.parseDate(first.date).getDay()] + ')~' +
+        md(last.date) + '(' + DAYS[Store.parseDate(last.date).getDay()] + ')'
+      : '';
+    if (hint) {
+      hint.textContent = Sched.semester + (range ? ' · ' + range + ' 주간학습안내' : ' · 주간학습안내');
+    }
+
+    if (!days.length) {
+      body.innerHTML =
+        '<div class="school-empty">' +
+          '<div class="school-empty-emoji">🗓️</div>' +
+          '<p class="school-empty-title">이번 주 학교 시간표가 아직 없어요</p>' +
+          '<p class="school-empty-sub">주간학습안내를 받으면 여기에 나와요</p>' +
+        '</div>';
+      return;
+    }
+
+    body.innerHTML = days.map(function (item) {
+      var entry = item.entry;
+      var d = Store.parseDate(item.date);
+      var isToday = item.date === today;
+      var periods = entry.periods || [];
+      var tests = periods.filter(function (p) { return p.test; }).length;
+      return '<article class="sw-day' + (isToday ? ' is-today' : '') + '"' +
+          (isToday ? ' aria-current="date"' : '') + '>' +
+        '<header class="sw-day-head">' +
+          '<span class="sw-day-name">' + DAYS[d.getDay()] + '</span>' +
+          '<span class="sw-day-date">' + (d.getMonth() + 1) + '/' + d.getDate() + '</span>' +
+          (isToday ? '<span class="sw-today">오늘</span>' : '') +
+          '<span class="sw-day-meta">' + periods.length + '교시' +
+            (tests ? ' · 수행평가 ' + tests : '') + '</span>' +
+        '</header>' +
+        schoolMorningHtml(entry) + schoolPeriodsHtml(entry) +
+        schoolAlertsHtml(entry) + schoolPrepHtml(entry) +
+      '</article>';
+    }).join('');
+  }
+
   /* ---------------- 가족 카드 ---------------- */
   function renderMembers() {
     byId('member-list').innerHTML = state.members.map(function (m) {
@@ -403,9 +465,9 @@
     if (t.repeat === 'daily') tag = '<span class="task-tag" data-repeat="daily">매일</span>';
     else if (t.repeat === 'weekday') tag = '<span class="task-tag" data-repeat="weekday">평일</span>';
 
-    /* 아킬레스건 운동은 안 하면 별이 깎이는 규칙이 있어요 */
+    /* 아킬레스건 운동은 안 하면 다음 날 별이 깎이는 규칙이 있어요 */
     var rule = (t.penalty || 0) > 0
-      ? ' <em class="task-rule">안 하면 ⭐ -' + t.penalty + '개</em>'
+      ? ' <em class="task-rule">안 하면 다음 날 ⭐ -' + t.penalty + '개</em>'
       : '';
 
     return '<li class="task' + (t.done ? ' is-done' : '') + '" data-icon="' + taskIcon(t) + '">' +
@@ -1489,6 +1551,28 @@
     setTimeout(function () { byId('book-title').focus(); }, 120);
   }
 
+  /* ---------------- 아킬레스건 운동 미완료 벌점 알림 ---------------- */
+  /* 별이 이미 깎인 뒤에 처음 알게 된 순간에만 한 번 알려 줍니다 (새로고침해도 다시 말하지 않아요) */
+  function announceAchillesPenalty() {
+    var list = Store.takePenaltyNotices ? Store.takePenaltyNotices() : [];
+    if (!list || !list.length) return;
+    var total = 0;
+    list.forEach(function (it) { total += Number(it.deducted) || 0; });
+
+    var msg;
+    if (list.length === 1) {
+      var when = list[0].date === Store.addDays(Store.todayISO(), -1)
+        ? '어제'
+        : shortDate(list[0].date);
+      msg = total > 0
+        ? when + ' 아킬레스건 운동 미완료로 별 ' + total + '개가 차감됐어요'
+        : when + ' 아킬레스건 운동을 못 했어요 · 별이 없어 차감은 없었어요';
+    } else {
+      msg = '아킬레스건 운동 미완료 ' + list.length + '일치로 별 ' + total + '개가 차감됐어요';
+    }
+    toast(msg, { duration: 4200 });
+  }
+
   /* ---------------- 토스트 / 축하 ---------------- */
   function toast(message, opts) {
     var t = byId('toast');
@@ -1549,6 +1633,8 @@
     renderLectures();
     renderBooks();
     renderNotes();
+    if (!byId('sheet-school-week').hidden) renderSchoolWeek();
+    announceAchillesPenalty();
   }
 
   function renderAfterTaskChange() {
@@ -1872,6 +1958,11 @@
     'open-timetable': function () {
       renderTimetable();
       openSheet('sheet-timetable');
+    },
+
+    'open-school-week': function () {
+      renderSchoolWeek();
+      openSheet('sheet-school-week');
     },
 
     'tt-kid': function (el) {
@@ -2289,6 +2380,8 @@
     if (!state) return;
     var t = Store.todayISO();
     if (t !== lastToday) {
+      /* 날짜가 바뀌면 어제 못 한 아킬레스건 운동 벌점도 함께 정리해요 */
+      Store.settlePenalties();
       renderAll();
       loadWeather(false);
     } else {
@@ -2300,17 +2393,19 @@
   function start() {
     Store.init().then(function () {
       state = Store.get();
-      renderAll();
-      applyTab('today', true);
-      loadWeather(false);
       Store.listenRemote();
       // 다른 기기에서 기록이 바뀌면 다시 그립니다 (시트가 열려 있을 땐 잠시 미룸)
       Store.subscribe(function () {
+        /* 다른 기기 기록에도 아킬레스건 벌점 규칙을 맞춘 뒤 화면을 다시 그려요 */
+        Store.settlePenalties();
         if (!byId('sheet-backdrop').hidden) return;
         var tag = document.activeElement ? document.activeElement.tagName : '';
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
         renderAll();
       });
+      renderAll();
+      applyTab('today', true);
+      loadWeather(false);
       setInterval(tick, 30000);
       setInterval(refreshPrepTimers, 15000);
       if (Reminder && Reminder.start) Reminder.start();

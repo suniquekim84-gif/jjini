@@ -161,6 +161,7 @@
       </header>
       <div class="school-body" id="school-body"><!-- rendered --></div>
       <button class="btn btn-light btn-wide" data-action="school-preview" id="btn-school-preview" hidden>다음 주 월요일 시간표 미리보기</button>
+      <button class="btn btn-light btn-wide" data-action="open-school-week" id="btn-school-week">🗓️ 이번 주 시간표 보기</button>
     </section>
 
     <!-- ================= 오늘 엄마 일정 (오늘 것만) ================= -->
@@ -442,6 +443,19 @@
       <p class="field-hint" id="timetable-hint">2학기 · 평일 시간표</p>
       <div class="timetable" id="timetable-body"></div>
       <p class="timetable-note">방과후 일정은 학원·방과후 시간이에요. 바뀌면 <b>js/schedule.js</b>에서 고칠 수 있어요.</p>
+    </div>
+  </section>
+
+  <!-- 이번 주 학교 시간표 (월~금) -->
+  <section class="sheet" id="sheet-school-week" role="dialog" aria-modal="true" aria-labelledby="school-week-title" hidden>
+    <header class="sheet-head">
+      <h2 id="school-week-title">🎒 이번 주 학교 시간표</h2>
+      <button class="sheet-close" data-close aria-label="닫기">✕</button>
+    </header>
+    <div class="sheet-body">
+      <p class="field-hint" id="school-week-hint">2학기 · 주간학습안내</p>
+      <div class="school-week" id="school-week-body"><!-- rendered --></div>
+      <p class="timetable-note">주간학습안내가 바뀌면 <b>js/schedule.js</b>에서 고칠 수 있어요.</p>
     </div>
   </section>
 
