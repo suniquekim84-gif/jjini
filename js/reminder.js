@@ -183,11 +183,46 @@
   }
 
   /* ---------------- 알림 문장 ---------------- */
+  /* 설정에서 바꾼 아이 이름. 공개 저장소(deploy)에 실명을 넣지 않으려고
+     코드 기본값은 '찌니'이고, 이름을 바꾸면 그 이름으로 불러 줍니다. */
+  function childName() {
+    var Store = window.FamilyStore;
+    try {
+      if (Store && typeof Store.members === 'function') {
+        var list = Store.members() || [];
+        for (var i = 0; i < list.length; i++) {
+          var m = list[i];
+          if (!m || m.role !== 'kid') continue;
+          var nm = String(m.name || '').trim();
+          if (nm) return nm;
+        }
+      }
+    } catch (e) { /* 이름을 못 읽으면 기본 호칭으로 */ }
+    return '찌니';
+  }
+
+  /* 이름 끝소리에 받침이 있으면 '아', 없으면 '야' — '찌니야', '하늘아' */
+  function vocative(name) {
+    var s = String(name || '').replace(/\s+/g, ' ').trim();
+    if (!s) return '';
+    var last = s.charAt(s.length - 1);
+    var code = last.charCodeAt(0);
+    if (code >= 0xAC00 && code <= 0xD7A3) {
+      return s + ((code - 0xAC00) % 28 ? '아' : '야');
+    }
+    if (last >= '0' && last <= '9') {
+      /* 영·일·삼·육·칠·팔은 받침이 있어 '아', 이·사·오·구는 '야' */
+      return s + ('013678'.indexOf(last) >= 0 ? '아' : '야');
+    }
+    return s + (/[aeiouyAEIOUY]/.test(last) ? '야' : '아');
+  }
+
   function message(slot) {
     if (slot.kind === 'school') {
+      var who = vocative(childName());
       return {
-        speech: '찌니야, 등교 준비할 시간입니다! 가방이랑 준비물 챙겼나요?',
-        banner: '찌니야, 등교 준비할 시간이에요!'
+        speech: who + ', 이제 등교 준비할 시간이야, 화장실에서 씻고 학교 갈 준비하자.',
+        banner: who + ', 이제 등교 준비할 시간이야! 화장실에서 씻고 학교 갈 준비하자'
       };
     }
     if (slot.kind === 'academy') {
