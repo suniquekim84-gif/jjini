@@ -15,9 +15,13 @@
 
   var DAYS = ['일', '월', '화', '수', '목', '금', '토'];
   var TINTS = { jjini: '' };
-  var SHEETS = ['sheet-settings', 'sheet-calendar', 'sheet-timetable', 'sheet-task', 'sheet-star', 'sheet-lecture', 'sheet-book', 'sheet-note', 'sheet-book-archive', 'sheet-note-archive'];
+  var SHEETS = ['sheet-settings', 'sheet-calendar', 'sheet-timetable', 'sheet-task', 'sheet-lecture', 'sheet-book', 'sheet-note', 'sheet-book-archive', 'sheet-note-archive'];
   var TABS = ['today', 'prep', 'todo', 'lecture'];
   var currentTab = 'today';
+
+  /* ⭐ 별을 모아 받는 보상 이름 (받은 기록을 세는 데 씨요) */
+  var STAR_REWARD_LABEL = '닌텐도 게임 1개';
+  var STAR_REWARD_COST = 200;
 
   /* 💌 엄마·아빠 한마디 — 보여 주는 순서와 이름 */
   var NOTE_AUTHORS = [
@@ -32,7 +36,6 @@
   var stampKid = 'jjini';
   var timetableKid = 'jjini';
   var calCursor = null;
-  var starMember = 'jjini';
   var taskCtx = { mode: 'add', memberId: 'jjini', taskId: null, repeat: 'once' };
   var lectureCtx = { mode: 'add', id: null, manual: false, lecture: false };
   var lectureExpanded = false;
@@ -386,11 +389,10 @@
           '<p class="member-name">' + esc(m.name) + '</p>' +
           '<p class="member-sub">' + esc(m.sub || '') + '</p>' +
         '</div>' +
-        '<button class="member-stars" data-action="open-star" data-member="' + m.id + '" ' +
-          'aria-label="' + esc(m.name) + ' 별 ' + (m.stars || 0) + '개, 별 저금통 열기">' +
+        '<div class="member-stars" aria-label="' + esc(m.name) + ' 별 ' + (m.stars || 0) + '개">' +
           '<span class="star-big"><span class="star-emoji">⭐️</span><b>' + (m.stars || 0) + '</b></span>' +
-          '<span class="piggy">돼지저금통 🐷</span>' +
-        '</button>' +
+          '<span class="piggy">모은 별</span>' +
+        '</div>' +
       '</article>';
     }).join('');
   }
@@ -401,11 +403,16 @@
     if (t.repeat === 'daily') tag = '<span class="task-tag" data-repeat="daily">매일</span>';
     else if (t.repeat === 'weekday') tag = '<span class="task-tag" data-repeat="weekday">평일</span>';
 
+    /* 아킬레스건 운동은 안 하면 별이 깎이는 규칙이 있어요 */
+    var rule = (t.penalty || 0) > 0
+      ? ' <em class="task-rule">안 하면 ⭐ -' + t.penalty + '개</em>'
+      : '';
+
     return '<li class="task' + (t.done ? ' is-done' : '') + '" data-icon="' + taskIcon(t) + '">' +
       '<button class="task-check" data-action="toggle-task" data-member="' + m.id + '" data-task="' + t.id + '" ' +
         'role="checkbox" aria-checked="' + (t.done ? 'true' : 'false') + '" aria-label="' + esc(t.text) + '">✓</button>' +
       '<span class="task-ic" aria-hidden="true">' + ric(taskIcon(t)) + '</span>' +
-      '<span class="task-text">' + esc(t.text) + '</span>' + tag +
+      '<span class="task-text">' + esc(t.text) + rule + '</span>' + tag +
       '<span class="task-actions">' +
         (t.group === 'read'
           ? '<button class="mini-btn" data-action="add-book" aria-label="오늘 읽은 책 기록하기" title="독서 기록 남기기">📚</button>'
@@ -551,6 +558,35 @@
         : '📚 오늘 책을 기록하면 엔트리코딩 +10분 · 냥코 20분!';
     }
 
+    /* ⭐ 별 200개 → 🎮 닌텐도 게임 1개 — 모은 별로만 받을 수 있어요 (임의로 더하고 줄이는 버튼은 없어요) */
+    var stars = kid.stars || 0;
+    var starGoal = 200;
+    var starPct = Math.min(100, Math.round((stars / starGoal) * 100));
+    var starReady = stars >= starGoal;
+    var claimed = (Store.claims ? Store.claims(kid.id) : []).filter(function (c) {
+      return c && c.label === STAR_REWARD_LABEL;
+    }).length;
+    var starBox = byId('reward-stars');
+    if (starBox) {
+      starBox.className = 'reward-goal' + (starReady ? ' is-ready' : '');
+      starBox.innerHTML =
+        '<div class="goal-head">' +
+          '<span class="goal-title"><span class="goal-emoji" aria-hidden="true">🎮</span> 닌텐도 게임 1개</span>' +
+          '<b class="goal-count">' + stars + ' / ' + starGoal + '개</b>' +
+        '</div>' +
+        '<div class="reward-bar"><i style="width:' + starPct + '%"></i></div>' +
+        '<p class="goal-cond">' +
+          (starReady
+            ? '⭐ 별 ' + starGoal + '개를 모았어요! 받으면 별 ' + starGoal + '개를 사용해요'
+            : '⭐ 별 ' + starGoal + '개를 모으면 🎮 닌텐도 게임 1개! ' + (starGoal - stars) + '개 남았어요') +
+        '</p>' +
+        (starReady
+          ? '<button class="btn btn-mint btn-wide goal-claim" data-action="claim-nintendo" id="btn-claim-nintendo">' +
+            '🎮 닌텐도 게임 받기 (별 ' + starGoal + '개 사용)</button>'
+          : '') +
+        (claimed ? '<p class="goal-claimed">지금까지 ' + claimed + '번 받았어요</p>' : '');
+    }
+
     var wk = Store.weekWorkbookDays(kid.id, today);
     var dots = wk.days.map(function (day, i) {
       return '<div class="week-dot' + (day.complete ? ' on' : '') + (day.date === today ? ' today' : '') + '">' +
@@ -627,6 +663,26 @@
       ? '오늘 찍음'
       : (Store.isWeekday(today) ? '오늘 아직' : '오늘은 주말');
     byId('stamp-summary').textContent = '이번 달 도장 ' + monthCount + '개 · ' + todayNote;
+
+    /* 💮 한 달 도장을 가득 채우면 📚 책 1권 */
+    var monthDays = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    var monthPct = Math.min(100, Math.round((monthCount / monthDays) * 100));
+    var monthFull = monthCount >= monthDays;
+    var monthGoal = byId('stamp-goal');
+    if (monthGoal) {
+      monthGoal.className = 'stamp-goal' + (monthFull ? ' is-full' : '');
+      monthGoal.innerHTML =
+        '<div class="goal-head">' +
+          '<span class="goal-title"><span class="goal-emoji" aria-hidden="true">📚</span> 한 달 도장 채우면 책 1권</span>' +
+          '<b class="goal-count">' + monthCount + ' / ' + monthDays + '일</b>' +
+        '</div>' +
+        '<div class="reward-bar"><i style="width:' + monthPct + '%"></i></div>' +
+        '<p class="goal-cond">' +
+          (monthFull
+            ? '💮 한 달 가득 채웠어요! 📚 책 1권 받을 수 있어요 🎉'
+            : '💮 ' + (now.getMonth() + 1) + '월 도장을 다 채우면 📚 책 1권! ' + (monthDays - monthCount) + '일 남았어요') +
+        '</p>';
+    }
   }
 
   /* ---------------- 등교·학원 준비 ---------------- */
@@ -1373,17 +1429,6 @@
     setTimeout(function () { input.focus(); }, 120);
   }
 
-  /* ---------------- 별 시트 ---------------- */
-  function openStarSheet(memberId) {
-    starMember = memberId;
-    var m = Store.member(memberId);
-    if (!m) return;
-    byId('star-name').textContent = m.name;
-    byId('star-count').textContent = m.stars || 0;
-    byId('star-avatar').innerHTML = Chars.svg(m.char);
-    openSheet('sheet-star');
-  }
-
   /* ---------------- 일정 시트 ---------------- */
   function openLectureSheet(opts) {
     lectureCtx = {
@@ -1746,24 +1791,25 @@
       toast('할 일을 지웠어요');
     },
 
-    'open-star': function (el) {
-      openStarSheet(el.dataset.member);
-    },
-
-    'star-plus': function () {
-      Store.addStar(starMember, 1);
-      openStarSheet(starMember);
+    'claim-nintendo': function () {
+      var kid = rewardKid();
+      if (!kid) return;
+      var stars = Store.stars(kid.id);
+      if (stars < STAR_REWARD_COST) {
+        toast('별이 ' + (STAR_REWARD_COST - stars) + '개 더 모이면 받을 수 있어요');
+        return;
+      }
+      if (!window.confirm('⭐ 별 ' + STAR_REWARD_COST + '개를 사용해 🎮 닌텐도 게임 1개를 받을까요?\n받으면 모은 별이 ' + STAR_REWARD_COST + '개 줄어들어요.')) return;
+      var claim = Store.redeemStars(kid.id, STAR_REWARD_COST, STAR_REWARD_LABEL);
+      if (!claim) {
+        toast('별이 모자라요');
+        return;
+      }
+      renderRewards();
       renderMembers();
-      if (Sound) Sound.playCheck();
-      toast('⭐️ 별을 하나 더 모았어요');
+      if (Sound) Sound.playSuccess();
       confetti();
-    },
-
-    'star-minus': function () {
-      Store.addStar(starMember, -1);
-      openStarSheet(starMember);
-      renderMembers();
-      toast('별을 하나 줄였어요');
+      toast('🎮 닌텐도 게임 1개 받았어요! 별 ' + STAR_REWARD_COST + '개를 사용했어요');
     },
 
     'stamp-kid': function (el) {

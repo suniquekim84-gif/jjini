@@ -250,6 +250,7 @@
       </header>
       <div class="reward-list" id="reward-list"><!-- rendered --></div>
       <p class="reward-book-note" id="reward-book-note"><!-- rendered --></p>
+      <div class="reward-goal" id="reward-stars"><!-- ⭐ 별 200개 → 🎮 닌텐도 게임 1개 (rendered) --></div>
       <div class="reward-week" id="reward-week"><!-- rendered --></div>
       <p class="reward-note" id="reward-note">평일 문제집 5일 완주 → 주말 닌텐도 +30분</p>
     </section>
@@ -265,6 +266,7 @@
       <div class="stamp-tabs" id="stamp-tabs" role="tablist" aria-label="도장판 아이 선택"></div>
       <p class="section-sub stamp-desc" id="stamp-desc">찌니가 그날 공부나 루틴을 하나라도 마치면 도장이 찍혀요</p>
       <div class="stamp-week" id="stamp-week"><!-- rendered --></div>
+      <div class="stamp-goal" id="stamp-goal"><!-- 💮 한 달 도장 → 📚 책 1권 (rendered) --></div>
       <div class="stamp-foot">
         <span class="pill pill-soft" id="stamp-summary">이번 달 도장 0개</span>
         <button class="btn btn-light" data-action="open-calendar" id="btn-calendar">🗓️ 도장판 달력 보기</button>
@@ -474,27 +476,7 @@
     </footer>
   </section>
 
-  <!-- 별 조정 -->
-  <section class="sheet" id="sheet-star" role="dialog" aria-modal="true" aria-labelledby="star-title" hidden>
-    <header class="sheet-head">
-      <h2 id="star-title">⭐️ 별 저금통</h2>
-      <button class="sheet-close" data-close aria-label="닫기">✕</button>
-    </header>
-    <div class="sheet-body">
-      <div class="star-hero">
-        <div class="star-hero-avatar" id="star-avatar"></div>
-        <div>
-          <p class="star-hero-name" id="star-name">찌니</p>
-          <p class="star-hero-count"><span>⭐️</span> <b id="star-count">0</b>개</p>
-        </div>
-      </div>
-      <p class="field-hint center">할 일을 하나 끝내면 별 1개가 쌓여요.<br />칭찬 별은 여기서 직접 더하거나 줄일 수 있어요.</p>
-      <div class="star-actions">
-        <button class="btn btn-mint" data-action="star-plus" id="star-plus">⭐️ 별 하나 더</button>
-        <button class="btn btn-light" data-action="star-minus" id="star-minus">➖ 별 하나 줄이기</button>
-      </div>
-    </div>
-  </section>
+  <!-- 별은 할 일·독서·도장으로만 쌓여요 (화면에서 직접 더하고 줄이는 버튼은 없습니다) -->
   <!-- 일정 추가 / 고치기 -->
   <section class="sheet" id="sheet-lecture" role="dialog" aria-modal="true" aria-labelledby="lecture-sheet-title" hidden>
     <header class="sheet-head">

@@ -813,16 +813,15 @@ input { font: inherit; color: inherit; }
   margin-top: 1px;
 }
 
+/* 모은 별 — 보여 주기만 해요 (누르거나 고칠 수 없습니다) */
 .member-stars {
   flex: none;
   background: none;
   border: none;
   padding: 4px 2px 4px 6px;
-  cursor: pointer;
   text-align: center;
   border-radius: 14px;
 }
-.member-stars:active { background: #FCF6E6; }
 
 .star-big {
   display: flex;
@@ -3583,3 +3582,77 @@ body {
 }
 .reminder-device-note { color: #B08544; font-weight: 700; }
 #btn-reminder-test { margin-top: 10px; }
+
+/* ===================== ⭐ 별 200개 · 💮 한 달 도장 목표 ===================== */
+.reward-goal,
+.stamp-goal {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 17px;
+  background: #FFFEFA;
+  border: 1.4px solid #F1E4CE;
+}
+.reward-goal.is-ready {
+  background: linear-gradient(120deg, #FFFDF2, #EFFBF1);
+  border-color: #C9E9CF;
+}
+.stamp-goal.is-full {
+  background: linear-gradient(120deg, #FDF7FF, #EFFBF1);
+  border-color: #D7C9E9;
+}
+
+.goal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #4A3A30;
+}
+.goal-title { display: flex; align-items: center; gap: 5px; min-width: 0; word-break: keep-all; }
+.goal-emoji { font-size: 15px; line-height: 1; }
+.goal-count {
+  flex: none;
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  color: #C08A3C;
+}
+.reward-goal.is-ready .goal-count { color: #4F8B62; }
+
+.goal-cond {
+  margin-top: 7px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #A08C7A;
+  word-break: keep-all;
+}
+.reward-goal.is-ready .goal-cond { color: #4F8B62; font-weight: 700; }
+.stamp-goal.is-full .goal-cond { color: #7A5AA3; font-weight: 700; }
+
+.goal-claim { margin-top: 9px; }
+.goal-claimed {
+  margin-top: 7px;
+  font-size: 11px;
+  color: #B3A08D;
+  text-align: center;
+}
+
+/* 아킬레스건 운동 — '안 하면 별 -2개' 규칙 배지 */
+.task-rule {
+  display: inline-block;
+  margin: 3px 0 0 4px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: #FDECEC;
+  color: #C0584D;
+  border: 1px solid #F6D6D2;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  vertical-align: 1px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.task.is-done .task-rule { opacity: .55; }

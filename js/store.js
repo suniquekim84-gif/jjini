@@ -20,7 +20,8 @@
 
   /* 매일 아킬레스건 운동 — 보상 트래커(재능/문제집/독서)와 상관없는 건강 루틴입니다. */
   var ACHILLES_ROUTINE_ID = 'r_jj_achilles';
-  var ACHILLES_ROUTINE = { id: ACHILLES_ROUTINE_ID, text: '아킬레스건 운동하기', repeat: 'daily', group: 'health' };
+  var ACHILLES_PENALTY = 2;   /* 안 하면 별 2개가 깎이는 규칙 (지금은 문구로만 알려 줘요) */
+  var ACHILLES_ROUTINE = { id: ACHILLES_ROUTINE_ID, text: '아킬레스건 운동하기 (총 3세트)', repeat: 'daily', group: 'health', penalty: ACHILLES_PENALTY };
 
   /* 2026-11-23(월)·2026-11-24(화) 완료 기록 채우기 (사용자 요청 "월화 모든거 다 채워줘")
      그 두 날에 하던 루틴(재능 국어·수학, 한자어휘, 역사, 독서 30분)을 모두 완료로 채웁니다.
@@ -209,11 +210,13 @@
           { id: 'r_jj_hanja', text: '한자어휘문제집 2장씩 풀기', repeat: 'weekday', group: 'workbook' },
           { id: 'r_jj_history', text: '역사문제집 2장씩 풀기', repeat: 'weekday', group: 'workbook' },
           { id: 'r_jj_read', text: '독서 30분', repeat: 'daily', group: 'read' },
-          { id: 'r_jj_achilles', text: '아킬레스건 운동하기', repeat: 'daily', group: 'health' }
+          { id: 'r_jj_achilles', text: '아킬레스건 운동하기 (총 3세트)', repeat: 'daily', group: 'health', penalty: 2 }
         ]
       },
       days: {},
       stamps: { jjini: {} },
+      /* 🎁 받은 보상 기록 (별 200개 → 닌텐도 게임처럼 별을 써서 받은 것) */
+      claims: [],
       /* 💌 엄마·아빠 한마디 (없으면 빈 값) — 날짜별 누적 기록 + 오늘 화면용 사본 */
       parentNotesByDate: {},
       parentNotes: blankNotes(),
@@ -353,6 +356,8 @@
       routines: Object.assign({}, base.routines, routines),
       days: days,
       stamps: Object.assign({}, base.stamps, stamps),
+      /* 🎁 받은 보상 기록 */
+      claims: Array.isArray(data.claims) ? data.claims : [],
       /* SCHEMA 11 — 💌 엄마·아빠 한마디를 날짜별로 보관합니다 (아래에서 채웁니다) */
       parentNotesByDate: {},
       parentNotes: blankNotes(),
@@ -404,6 +409,29 @@
       if (!hasTask) day.tasks[m.id].push(Object.assign({ done: false }, ACHILLES_ROUTINE));
     });
 
+    /* 아킬레스건 운동 — 문구를 '총 3세트'로, 규칙(안 하면 별 -2개)을 함께 적어 둡니다.
+       체크 상태·모은 별 개수는 그대로 두고 문구만 맞춰요. (자동 차감은 하지 않습니다) */
+    out.members.forEach(function (m) {
+      (out.routines[m.id] || []).forEach(function (r) {
+        if (!r || r.id !== ACHILLES_ROUTINE_ID) return;
+        r.text = ACHILLES_ROUTINE.text;
+        r.penalty = ACHILLES_PENALTY;
+        if (!r.group) r.group = 'health';
+        if (!r.repeat) r.repeat = 'daily';
+      });
+    });
+    Object.keys(out.days).forEach(function (d) {
+      var tasks = out.days[d] && out.days[d].tasks;
+      if (!tasks) return;
+      out.members.forEach(function (m) {
+        (tasks[m.id] || []).forEach(function (t) {
+          if (!t || t.id !== ACHILLES_ROUTINE_ID) return;
+          t.text = ACHILLES_ROUTINE.text;
+          t.penalty = ACHILLES_PENALTY;
+        });
+      });
+    });
+
     // SCHEMA 8 — 찌니 캐릭터를 피카츄로. 이미 쓰던 기기의 한 줄 소개도 함께 맞춥니다.
     out.members.forEach(function (m) {
       if (!m.sub || m.sub === '햄찌와 함께') m.sub = '오늘도 피카피카 ⚡';
@@ -449,7 +477,14 @@
       day.tasks[m.id] = (state.routines[m.id] || [])
         .filter(function (r) { return r.repeat === 'daily' || (r.repeat === 'weekday' && weekday); })
         .map(function (r) {
-          return { id: r.id, text: r.text, repeat: r.repeat, group: r.group || null, done: false };
+          return {
+            id: r.id,
+            text: r.text,
+            repeat: r.repeat,
+            group: r.group || null,
+            penalty: r.penalty || 0,
+            done: false
+          };
         });
       seeded = true;
     });
@@ -733,6 +768,39 @@
       syncNotesMirror();
       persist(false);
       return byDate[date][who];
+    },
+
+    /** ⭐ 모은 별 개수 */
+    stars: function (memberId) {
+      var m = findMember(memberId);
+      return m ? (m.stars || 0) : 0;
+    },
+
+    /** 🎁 별을 써서 보상을 받습니다 (임의 수정이 아니라 정해진 별을 쓰는 한 가지 길).
+        별이 모자라면 null. 받은 기록은 state.claims 에 남아 폰·태블릿에 함께 보입니다. */
+    redeemStars: function (memberId, cost, label) {
+      var m = findMember(memberId);
+      var need = Math.max(1, Number(cost) || 0);
+      if (!m || (m.stars || 0) < need) return null;
+      m.stars = Math.max(0, (m.stars || 0) - need);
+      if (!Array.isArray(state.claims)) state.claims = [];
+      var claim = {
+        id: 'claim-' + Date.now().toString(36),
+        member: m.id,
+        stars: need,
+        label: String(label || '보상'),
+        at: Date.now()
+      };
+      state.claims.push(claim);
+      persist(false);
+      return claim;
+    },
+
+    /** 지금까지 받은 보상 기록 */
+    claims: function (memberId) {
+      var list = Array.isArray(state.claims) ? state.claims : [];
+      if (!memberId) return list.slice();
+      return list.filter(function (c) { return c && c.member === memberId; });
     },
 
     addStar: function (memberId, delta) {
