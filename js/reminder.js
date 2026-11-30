@@ -4,6 +4,7 @@
    차임벨(js/sound.js) → 한국어 음성 안내 → 화면 위쪽 알림 배너 순서로 알려 줍니다.
 
    · 등교 준비 : 평일 기본 08:10
+   · 학교 출발 : 평일 기본 08:30 (준비 체크를 다 했는지와 상관없이 출발 시각은 꼭 알려 줍니다)
    · 학원 준비 : 그날 학원 시작 15분 전 (js/schedule.js 의 요일별 시간을 그대로 봅니다)
    · 취침 준비 : 매일 기본 21:00
 
@@ -25,10 +26,11 @@
   var BANNER_MS = 45000;         /* 배너는 45초 뒤 저절로 사라져요 */
 
   /* 처음에는 꺼져 있습니다 — 태블릿에서만 켜 두면 폰에서는 울리지 않아요 */
-  var DEFAULTS = { on: false, school: '08:10', academyLead: 15, bed: '21:00' };
+  var DEFAULTS = { on: false, school: '08:10', depart: '08:30', academyLead: 15, bed: '21:00' };
 
   /* 설정에서 고를 수 있는 값 */
   var SCHOOL_CHOICES = ['07:50', '08:00', '08:10', '08:20', 'off'];
+  var DEPART_CHOICES = ['08:25', '08:30', '08:35', 'off'];
   var BED_CHOICES = ['20:30', '21:00', '21:30', 'auto'];
   var LEAD_CHOICES = [20, 15, 10, 0];
 
@@ -68,12 +70,15 @@
     var out = {
       on: DEFAULTS.on,
       school: DEFAULTS.school,
+      depart: DEFAULTS.depart,
       academyLead: DEFAULTS.academyLead,
       bed: DEFAULTS.bed
     };
     if (!raw || typeof raw !== 'object') return out;
     if (typeof raw.on === 'boolean') out.on = raw.on;
     if (raw.school === 'off' || isTime(raw.school)) out.school = raw.school;
+    /* 예전 설정에 depart 가 없으면 기본 08:30 으로 동작합니다 */
+    if (raw.depart === 'off' || isTime(raw.depart)) out.depart = raw.depart;
     var lead = Number(raw.academyLead);
     if (LEAD_CHOICES.indexOf(lead) >= 0 && !isNaN(lead)) out.academyLead = lead;
     if (raw.bed === 'auto' || isTime(raw.bed)) out.bed = raw.bed;
@@ -130,6 +135,11 @@
       out.push({ key: 'school', at: cfg.school, kind: 'school' });
     }
 
+    /* 학교 출발 — 평일. 준비 체크와 상관없이 출발 시각을 꼭 알려 줍니다 */
+    if (weekday && cfg.depart !== 'off') {
+      out.push({ key: 'depart', at: cfg.depart, kind: 'depart' });
+    }
+
     if (weekday && cfg.academyLead > 0) {
       var Sched = window.FamilySchedule;
       var kid = Sched && Sched.kids ? Sched.kids.jjini : null;
@@ -164,6 +174,8 @@
   }
 
   function alreadyReady(slot, dateISO) {
+    /* 학교 출발 알림은 준비를 다 챙겼는지와 상관없이 늘 울립니다 */
+    if (slot.kind === 'depart') return false;
     var Prep = window.FamilyPrep;
     if (!Prep) return false;
     try {
@@ -223,6 +235,13 @@
       return {
         speech: who + ', 이제 등교 준비할 시간이야, 화장실에서 씻고 학교 갈 준비하자.',
         banner: who + ', 이제 등교 준비할 시간이야! 화장실에서 씻고 학교 갈 준비하자'
+      };
+    }
+    if (slot.kind === 'depart') {
+      var leaving = vocative(childName());
+      return {
+        speech: leaving + ', 이제 학교에 출발해야 돼. 혹시 아직 준비가 안 됐다면 서둘러 준비하렴.',
+        banner: leaving + ', 이제 학교에 출발해야 돼! 아직 준비가 안 됐다면 서둘러 준비하렴'
       };
     }
     if (slot.kind === 'academy') {
@@ -378,6 +397,7 @@
   /* ---------------- 설정 화면(⚙️) ---------------- */
   var LABELS = {
     school: function (v) { return v === 'off' ? '끄기' : v; },
+    depart: function (v) { return v === 'off' ? '끄기' : v; },
     bed: function (v) {
       if (v === 'auto') return '앱 시간표';
       if (v === '21:00') return '21:00 (기본)';
@@ -406,6 +426,10 @@
     var schoolBox = byId('reminder-school-chips');
     if (schoolBox) {
       schoolBox.innerHTML = SCHOOL_CHOICES.map(function (v) { return chip('school', v, cfg.school === v); }).join('');
+    }
+    var departBox = byId('reminder-depart-chips');
+    if (departBox) {
+      departBox.innerHTML = DEPART_CHOICES.map(function (v) { return chip('depart', v, cfg.depart === v); }).join('');
     }
     var leadBox = byId('reminder-academy-chips');
     if (leadBox) {
@@ -474,6 +498,7 @@
     set: function (field, value) {
       var patch = {};
       if (field === 'school' && (value === 'off' || isTime(value))) patch.school = value;
+      else if (field === 'depart' && (value === 'off' || isTime(value))) patch.depart = value;
       else if (field === 'bed' && (value === 'auto' || isTime(value))) patch.bed = value;
       else if (field === 'academyLead') {
         var lead = Number(value);
