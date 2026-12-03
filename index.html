@@ -404,7 +404,7 @@
 
       <div class="field-group field-danger">
         <h3 class="field-title">기록 지우기</h3>
-        <p class="field-hint">할 일, 별, 도장, 준비 체크, 독서 기록, 엄마·아빠 한마디가 모두 사라지고 엄마 일정은 처음 기본 일정으로 들어가요. 되돌릴 수 없어요.</p>
+        <p class="field-hint">할 일, 별, 도장, 준비 체크, 독서 기록, 파트너 캐릭터(도감), 엄마·아빠 한마디가 모두 사라지고 엄마 일정은 처음 기본 일정으로 들어가요. 되돌릴 수 없어요.</p>
         <button class="btn btn-danger btn-wide" data-action="reset" id="btn-reset">모든 기록 지우기</button>
       </div>
     </div>
@@ -622,6 +622,25 @@
     </footer>
   </section>
 
+  <!-- 🐣 파트너 & 진화 도감 -->
+  <section class="sheet" id="sheet-pet" role="dialog" aria-modal="true" aria-labelledby="pet-sheet-title" hidden>
+    <header class="sheet-head">
+      <h2 id="pet-sheet-title">🐣 파트너 & 도감</h2>
+      <button class="sheet-close" data-close aria-label="닫기">✕</button>
+    </header>
+    <div class="sheet-body">
+      <div class="pet-hero" id="pet-sheet-hero"><!-- rendered --></div>
+      <div class="chip-wrap pet-tabs" id="pet-tabs" role="tablist" aria-label="파트너 메뉴">
+        <button class="chip chip-choice" type="button" role="tab" data-action="pet-tab" data-tab="evolve" aria-pressed="true">① 진화 미리보기</button>
+        <button class="chip chip-choice" type="button" role="tab" data-action="pet-tab" data-tab="cheer" aria-pressed="false">② 응원하기</button>
+        <button class="chip chip-choice" type="button" role="tab" data-action="pet-tab" data-tab="dex" aria-pressed="false">③ 전체 도감</button>
+      </div>
+      <div class="pet-view" id="pet-view-evolve"><!-- rendered --></div>
+      <div class="pet-view" id="pet-view-cheer" hidden><!-- rendered --></div>
+      <div class="pet-view" id="pet-view-dex" hidden><!-- rendered --></div>
+    </div>
+  </section>
+
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
@@ -633,6 +652,7 @@
 </noscript>
 
 <script src="js/characters.js"></script>
+<script src="js/pets.js"></script>
 <script src="js/schedule.js"></script>
 <script src="js/prep.js"></script>
 <script src="js/lectures.js"></script>
