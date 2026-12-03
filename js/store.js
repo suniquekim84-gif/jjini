@@ -12,7 +12,11 @@
   'use strict';
 
   var KEY = 'uri-family-dashboard.v3';
-  var SCHEMA = 11;
+  var SCHEMA = 12;
+  /* 🐣 파트너 기록 안전망 — 예전 버전(v44 이하) 앱이 store 를 올리면 pet 칸이 없어서
+     다른 기기에서 키운 기록이 사라질 수 있어요. 그래서 이 기기에 한 벌 더 적어 두고,
+     서버 기록에 pet 칸이 아예 없을 때만 이 사본으로 되살립니다. */
+  var PET_KEY = 'jjini.pet.v1';
 
   /* 매일 독서 루틴 — 기존 기기에도 빠짐없이 들어가도록 마이그레이션에서 확인합니다. */
   var READ_ROUTINE_ID = 'r_jj_read';
@@ -131,6 +135,121 @@
     return NOTE_DATE_RE.test(s) ? s : todayISO();
   }
 
+  /* ---------------- 🐣 파트너 캐릭터 & 진화 도감 ----------------
+     별이 오를 때마다 지금 파트너의 EXP 도 +1 씩 올라요 (별 50개 = 1주일 = 한 마리 완성).
+     · progress : 라인별로 쌓인 EXP (0~50). 다른 파트너로 바꿔도 그 라인의 기록은 남아요.
+     · activeId : 지금 함께 키우는 라인.
+     · completed: 도감에 등록된(50 EXP 를 채운) 라인 목록.
+     · cheers   : 쓰다듬기·간식주기 횟수 / bookDates: 독서 기록으로 EXP 를 받은 날.
+     별을 쓰거나(보상) 아킬레스건 벌점으로 별이 깎여도 EXP 는 줄이지 않습니다 —
+     키운 기록은 되돌리지 않고, 대신 할 일을 풀면 그 +1 은 그대로 돌려 놓아요. */
+  var PET_XP_MAX = 50;
+  var PET_DEFAULT = 'pichu';
+  var PET_ID_RE = /^[a-z0-9_]{2,20}$/;
+  var PET_CHEER_KINDS = ['pet', 'snack'];
+
+  function blankPet() {
+    return {
+      activeId: PET_DEFAULT,
+      xp: 0,
+      progress: { pichu: 0 },
+      completed: [],
+      cheers: { pet: 0, snack: 0 },
+      bookDates: {}
+    };
+  }
+
+  /** 저장된 파트너 기록을 깔끔하게 다듬습니다 (없거나 깨져도 기본 피츄로) */
+  function normalizePet(src) {
+    var out = blankPet();
+    if (!src || typeof src !== 'object') return out;
+
+    var progress = {};
+    if (src.progress && typeof src.progress === 'object') {
+      Object.keys(src.progress).forEach(function (id) {
+        if (!PET_ID_RE.test(id)) return;
+        var n = Math.floor(Number(src.progress[id]));
+        if (!isFinite(n) || n <= 0) return;      /* 0 은 굳이 남기지 않아요 */
+        progress[id] = Math.min(PET_XP_MAX, n);
+      });
+    }
+
+    var active = PET_ID_RE.test(String(src.activeId || '')) ? String(src.activeId) : PET_DEFAULT;
+    var xp = Math.min(PET_XP_MAX, Math.max(0, Math.floor(Number(src.xp) || 0)));
+    if (progress[active] == null) progress[active] = xp;
+
+    var completed = [];
+    (Array.isArray(src.completed) ? src.completed : []).forEach(function (id) {
+      if (!PET_ID_RE.test(String(id || '')) || completed.indexOf(id) >= 0) return;
+      completed.push(id);
+      if (progress[id] == null) progress[id] = PET_XP_MAX;   /* 도감에 있으면 50 EXP 를 채운 것 */
+    });
+
+    var cheers = { pet: 0, snack: 0 };
+    if (src.cheers && typeof src.cheers === 'object') {
+      PET_CHEER_KINDS.forEach(function (k) {
+        var n = Math.floor(Number(src.cheers[k]));
+        cheers[k] = isFinite(n) && n > 0 ? n : 0;
+      });
+    }
+
+    var bookDates = {};
+    if (src.bookDates && typeof src.bookDates === 'object') {
+      Object.keys(src.bookDates).forEach(function (d) {
+        if (NOTE_DATE_RE.test(d) && src.bookDates[d]) bookDates[d] = 1;
+      });
+    }
+
+    out.activeId = active;
+    out.progress = progress;
+    out.xp = Math.min(PET_XP_MAX, Math.max(0, Math.floor(Number(progress[active]) || 0)));
+    out.completed = completed;
+    out.cheers = cheers;
+    out.bookDates = bookDates;
+    return out;
+  }
+
+  /** state.pet 을 안전하게 꺼내고, 빠진 칸을 채웁니다 */
+  function petOf(st) {
+    if (!st.pet || typeof st.pet !== 'object') st.pet = blankPet();
+    var pet = st.pet;
+    if (!pet.progress || typeof pet.progress !== 'object') pet.progress = {};
+    if (!Array.isArray(pet.completed)) pet.completed = [];
+    if (!pet.cheers || typeof pet.cheers !== 'object') pet.cheers = { pet: 0, snack: 0 };
+    if (!pet.bookDates || typeof pet.bookDates !== 'object') pet.bookDates = {};
+    if (!PET_ID_RE.test(String(pet.activeId || ''))) pet.activeId = PET_DEFAULT;
+    if (pet.progress[pet.activeId] == null) pet.progress[pet.activeId] = 0;
+    return pet;
+  }
+
+  /** 지금 파트너의 EXP (0~50) */
+  function petXpOf(pet) {
+    return Math.min(PET_XP_MAX, Math.max(0, Math.floor(Number(pet.progress[pet.activeId]) || 0)));
+  }
+
+  /** 지금 파트너의 EXP 를 delta 만큼 움직입니다 — 화면에서는 진화를 알리는 데 씁니다.
+      완성한 라인(50 EXP)은 실수로 할 일을 풀어도 50 그대로 둡니다.
+      다시 키우고 싶어 새 파트너로 고르면 progress 가 0 에서 다시 시작해요. */
+  function bumpPetXp(st, delta) {
+    var pet = petOf(st);
+    var id = pet.activeId;
+    var before = petXpOf(pet);
+    var done = pet.completed.indexOf(id) >= 0;
+    var after = before;
+    var completedNow = false;
+    if (!(done && before >= PET_XP_MAX)) {
+      after = Math.min(PET_XP_MAX, Math.max(0, before + (Number(delta) || 0)));
+      pet.progress[id] = after;
+      /* 50 EXP 를 채우면 그 라인을 도감에 등록합니다 (한 번만) */
+      if (after >= PET_XP_MAX && pet.completed.indexOf(id) < 0) {
+        pet.completed.push(id);
+        completedNow = true;
+      }
+    }
+    pet.xp = after;
+    return { id: id, before: before, after: after, max: PET_XP_MAX, completedNow: completedNow };
+  }
+
   /* 예전 앱 버전도 같은 한마디를 보도록 오늘치를 parentNotes 에도 함께 적어 둡니다. */
   function syncNotesMirror() {
     if (!state.parentNotesByDate) state.parentNotesByDate = {};
@@ -227,6 +346,8 @@
       /* 💌 엄마·아빠 한마디 (없으면 빈 값) — 날짜별 누적 기록 + 오늘 화면용 사본 */
       parentNotesByDate: {},
       parentNotes: blankNotes(),
+      /* 🐣 파트너 캐릭터 & 진화 도감 — 기본 파트너는 피츄 */
+      pet: blankPet(),
       seeds: {}
     };
   }
@@ -454,6 +575,12 @@
       }
     });
 
+    /* SCHEMA 12 — 🐣 파트너 기록 사본 (서버 기록에 pet 칸이 없을 때만 씨요) */
+    var petSrc = data.pet;
+    if (petSrc == null) {
+      try { petSrc = JSON.parse(localStorage.getItem(PET_KEY) || 'null'); } catch (e) { petSrc = null; }
+    }
+
     var out = {
       version: SCHEMA,
       createdAt: data.createdAt || Date.now(),
@@ -469,6 +596,8 @@
       /* SCHEMA 11 — 💌 엄마·아빠 한마디를 날짜별로 보관합니다 (아래에서 채웁니다) */
       parentNotesByDate: {},
       parentNotes: blankNotes(),
+      /* SCHEMA 12 — 🐣 파트너 & 진화 도감 (없던 기록은 피츄 0 EXP 로 시작) */
+      pet: normalizePet(petSrc),
       seeds: Object.assign({}, data.seeds || {})
     };
     out.members.forEach(function (m) { if (!out.stamps[m.id]) out.stamps[m.id] = {}; });
@@ -559,6 +688,7 @@
     saveTimer = setTimeout(function () {
       saveTimer = null;
       try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 용량 초과 등 */ }
+      try { localStorage.setItem(PET_KEY, JSON.stringify(state.pet || null)); } catch (e) { /* noop */ }
       if (adapter && typeof adapter.save === 'function') {
         try { adapter.save(state); } catch (e) { /* 오프라인 */ }
       }
@@ -764,8 +894,11 @@
       }
 
       var stamped = syncAutoStamp(memberId, date);
+      /* 🐣 별이 1개 오르거나 내려간 만큼 지금 파트너의 EXP 도 함께 움직입니다 (찌니만) */
+      var pet = null;
+      if (m && m.role === 'kid') pet = bumpPetXp(state, task.done ? 1 : -1);
       persist(false);
-      return { done: task.done, stamped: stamped, refunded: refunded, charged: charged };
+      return { done: task.done, stamped: stamped, refunded: refunded, charged: charged, pet: pet };
     },
 
     addTask: function (memberId, text, repeat) {
@@ -821,7 +954,10 @@
       if (!removed) return null;
       if (removed.done) {
         var m = findMember(memberId);
-        if (m) m.stars = Math.max(0, (m.stars || 0) - 1);
+        if (m) {
+          m.stars = Math.max(0, (m.stars || 0) - 1);
+          if (m.role === 'kid') bumpPetXp(state, -1);
+        }
       }
       var routines = state.routines[memberId] || [];
       state.routines[memberId] = routines.filter(function (r) { return r.id !== taskId; });
@@ -909,6 +1045,62 @@
     stars: function (memberId) {
       var m = findMember(memberId);
       return m ? (m.stars || 0) : 0;
+    },
+
+    /* ---------------- 🐣 파트너 캐릭터 & 진화 도감 ---------------- */
+
+    /** 지금 파트너 상태 — 화면에 그림·EXP바를 그리는 데 쓰는 읽기용 사본 */
+    pet: function () {
+      var pet = petOf(state || blankState());
+      return {
+        activeId: pet.activeId,
+        xp: petXpOf(pet),
+        max: PET_XP_MAX,
+        progress: Object.assign({}, pet.progress),
+        completed: pet.completed.slice(),
+        cheers: Object.assign({}, pet.cheers),
+        bookDates: Object.assign({}, pet.bookDates)
+      };
+    },
+
+    /** 파트너 바꾸기. 완성한(50 EXP) 라인을 다시 고르면 0 EXP 부터 다시 키워요. */
+    setPetPartner: function (routeId) {
+      if (!state) return null;
+      var id = String(routeId || '');
+      if (!PET_ID_RE.test(id)) return null;
+      var pet = petOf(state);
+      var restart = false;
+      if (pet.progress[id] == null) pet.progress[id] = 0;
+      else if (pet.progress[id] >= PET_XP_MAX && pet.completed.indexOf(id) >= 0) {
+        pet.progress[id] = 0;   /* 도감은 그대로 두고 다시 키우기 */
+        restart = true;
+      }
+      pet.activeId = id;
+      pet.xp = petXpOf(pet);
+      persist(false);
+      return { id: id, xp: pet.xp, restart: restart };
+    },
+
+    /** 쓰다듬기·간식주기 횟수 +1 (응원 대사는 화면에서 골라요) */
+    petCheer: function (kind) {
+      if (!state) return 0;
+      var pet = petOf(state);
+      var k = PET_CHEER_KINDS.indexOf(kind) >= 0 ? kind : 'pet';
+      pet.cheers[k] = Math.max(0, Math.floor(Number(pet.cheers[k]) || 0)) + 1;
+      persist(false);
+      return pet.cheers[k];
+    },
+
+    /** 📚 그날 독서 기록을 남겼을 때 EXP +1 — 하루에 한 번만 (여러 번 남겨도 중복 없음) */
+    petBookBonus: function (dateISO) {
+      if (!state) return 0;
+      var pet = petOf(state);
+      var date = notesDateKey(dateISO);
+      if (pet.bookDates[date]) return 0;
+      pet.bookDates[date] = 1;
+      bumpPetXp(state, 1);
+      persist(false);
+      return 1;
     },
 
     /** 🎁 별을 써서 보상을 받습니다 (임의 수정이 아니라 정해진 별을 쓰는 한 가지 길).
@@ -1009,6 +1201,7 @@
       if (!data || typeof data !== 'object') return state;
       state = migrate(data);
       try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 용량 초과 등 */ }
+      try { localStorage.setItem(PET_KEY, JSON.stringify(state.pet || null)); } catch (e) { /* noop */ }
       notify();
       return state;
     },
