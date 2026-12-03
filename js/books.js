@@ -61,7 +61,8 @@
         date: String(o.date || '').slice(0, 10),
         title: title,
         review: String(o.review || '').trim().slice(0, 400),
-        createdAt: Date.now()
+        createdAt: Date.now(),
+        updatedAt: Date.now()
       };
       list.push(item);
       write(list);
@@ -76,6 +77,7 @@
         if (o.date) it.date = String(o.date).slice(0, 10);
         if (typeof o.title === 'string' && o.title.trim()) it.title = o.title.trim().slice(0, 60);
         if (typeof o.review === 'string') it.review = o.review.trim().slice(0, 400);
+        it.updatedAt = Date.now();   /* 다른 기기와 합칠 때 최근 고친 기록을 고르는 데 씁니다 */
         found = it;
       });
       write(list);
@@ -96,12 +98,14 @@
     restore: function (item) {
       if (!item) return;
       var list = read();
+      if (!item.updatedAt) item.updatedAt = Date.now();
       list.push(item);
       write(list);
     },
 
+    /* 모든 기록 지우기 — 빈 목록을 남겨, 다른 기기와 합칠 때 '지운 것'이 이깁니다. */
     clear: function () {
-      try { localStorage.removeItem(KEY); } catch (e) { /* noop */ }
+      write([]);
     }
   };
 })();

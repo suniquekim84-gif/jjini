@@ -800,6 +800,441 @@
     return Object.keys(map).filter(function (k) { return k.indexOf(prefix) === 0; }).length;
   }
 
+  /* ---------------- 다른 기기 기록 합치기 (v46) ----------------
+     폰과 태블릿이 서로 다른 순간에 바꾼 기록을 '통째로 덮어쓰기' 대신 항목별로 합칩니다.
+       base   : 마지막으로 서버와 같았던 기록 (js/sync.js 가 이 기기에 보관, 없을 수 있음)
+       local  : 지금 이 기기 기록
+       remote : 서버에서 받은 기록
+     규칙
+       · 한쪽만 바뀐 항목 → 바뀐 쪽을 씁니다
+         (태블릿이 오프라인에서 체크한 기록이 서버의 옛 기록에 지워지지 않습니다)
+       · 양쪽 다 바뀐 항목 → 할 일 완료는 최근 것, 숫자는 큰 값, 목록은 합집합
+       · 별(stars)은 합친 뒤 달라진 만큼 다시 계산해 어긋나지 않게 맞춥니다
+       · base 가 없는 기기(예전 버전에서 올라온 기기)도 기록을 잃지 않도록 합집합으로 합칩니다
+     ------------------------------------------------------------------ */
+
+  /** 키 순서와 상관없이 같은 내용인지 비교할 수 있게 문자열로 만듭니다 */
+  function stableStringify(v) {
+    if (v === null || typeof v !== 'object') return JSON.stringify(v);
+    if (Array.isArray(v)) return '[' + v.map(stableStringify).join(',') + ']';
+    return '{' + Object.keys(v).sort().map(function (k) {
+      return JSON.stringify(k) + ':' + stableStringify(v[k]);
+    }).join(',') + '}';
+  }
+
+  function sameValue(a, b) { return stableStringify(a) === stableStringify(b); }
+  function numOf(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+
+  /** 값 하나를 base·local·remote 로 비교해 고릅니다. 양쪽 다 바뀌면 conflict 규칙. */
+  function pick3(bv, lv, rv, conflict) {
+    if (sameValue(lv, rv)) return lv;
+    if (sameValue(bv, lv)) return rv;      /* 이 기기는 그대로 → 서버 것 */
+    if (sameValue(bv, rv)) return lv;      /* 서버는 그대로 → 이 기기 것 */
+    if (conflict === 'max') return Math.max(numOf(lv), numOf(rv));
+    if (conflict === 'local') return lv;
+    return rv;                             /* 기본: 서버(더 최근에 올라온) 것 */
+  }
+
+  /** 참/거짓 — base 가 없으면 한쪽이라도 참이면 참(오프라인 체크 보호) */
+  function pickBool(bv, lv, rv) {
+    var b = bv === true, l = lv === true, r = rv === true;
+    if (l === r) return l;
+    if (b === l) return r;
+    if (b === r) return l;
+    return r;
+  }
+
+  /**
+   * pick3 과 같지만, 서버 기록에 그 칸이 아예 없을 때(예전 버전 payload)는
+   * '서버가 지웠다'가 아니라 '서버가 모른다'로 보고 이 기기·기준 기록을 지킵니다.
+   */
+  function pick3Keep(bv, lv, rv, conflict) {
+    if (rv === undefined && bv !== undefined && bv !== null) {
+      return lv !== undefined && lv !== null ? lv : bv;
+    }
+    return pick3(bv, lv, rv, conflict);
+  }
+
+  function idMap(list) {
+    var map = {};
+    (Array.isArray(list) ? list : []).forEach(function (it) {
+      if (it && it.id != null) map[it.id] = it;
+    });
+    return map;
+  }
+
+  function keyUnion() {
+    var keys = {};
+    for (var i = 0; i < arguments.length; i++) {
+      var src = arguments[i];
+      if (!src || typeof src !== 'object') continue;
+      Object.keys(src).forEach(function (k) { keys[k] = true; });
+    }
+    return Object.keys(keys);
+  }
+
+  /** 할 일 하나 합치기 — 완료 여부는 한쪽만 바뀌었으면 그쪽, 양쪽이면 서버 */
+  function mergeTask(b, l, r) {
+    var out = {};
+    keyUnion(b, l, r).forEach(function (k) {
+      if (k === 'done' || k === 'penaltyPaid') return;
+      var v = pick3(b ? b[k] : undefined, l[k], r[k]);
+      if (v !== undefined) out[k] = v;
+    });
+    if (out.id == null) out.id = (l && l.id != null ? l.id : r.id);
+    out.done = pickBool(b ? b.done : undefined, l.done, r.done);
+    /* 아킬레스건 벌점 표시 — 이미 깎인 기록이 지워지지 않도록 큰 값을 남깁니다.
+       단, 서버에서 뒤늦게 체크해 벌점을 돌려준 경우(r.done=true · 표시 없음)는 지웁니다. */
+    var bp = b && b.penaltyPaid != null ? numOf(b.penaltyPaid) : null;
+    var lp = l && l.penaltyPaid != null ? numOf(l.penaltyPaid) : null;
+    var rp = r && r.penaltyPaid != null ? numOf(r.penaltyPaid) : null;
+    var pp;
+    if (rp == null && lp != null && !(r && r.done === true)) pp = lp;
+    else pp = pick3(bp, lp, rp, 'max');
+    if (pp != null && pp !== 0) out.penaltyPaid = pp;
+    return out;
+  }
+
+  /** 그날 그 사람의 할 일 목록 합치기 — 이 기기 순서를 지키고 서버에만 있는 줄은 뒤에 붙입니다 */
+  function mergeTaskList(bList, lList, rList) {
+    var bl = Array.isArray(bList) ? bList : [];
+    var ll = Array.isArray(lList) ? lList : [];
+    var rl = Array.isArray(rList) ? rList : [];
+    var bMap = idMap(bl), rMap = idMap(rl);
+    var used = {};
+    var out = [];
+    function push(t) {
+      if (!t || t.id == null || used[t.id]) return;
+      used[t.id] = true;
+      out.push(t);
+    }
+    ll.forEach(function (lt) {
+      if (!lt || lt.id == null) return;
+      var bt = bMap[lt.id], rt = rMap[lt.id];
+      if (rt) { push(mergeTask(bt, lt, rt)); return; }
+      /* 서버에 없음 — 서버가 지운 것인지, 이 기기에서만 생긴 것인지 */
+      if (bt && sameValue(bt, lt)) return;      /* 이 기기는 그대로 → 서버가 지움 */
+      push(Object.assign({}, lt));
+    });
+    rl.forEach(function (rt) {
+      if (!rt || rt.id == null || used[rt.id]) return;
+      var bt = bMap[rt.id];
+      if (bt && sameValue(bt, rt)) return;      /* 서버는 그대로 → 이 기기에서 지움 */
+      push(Object.assign({}, rt));
+    });
+    return out;
+  }
+
+  /** 날짜별 할 일 전체 합치기 */
+  function mergeDays(baseSt, localSt, remoteSt) {
+    var out = {};
+    var dates = {};
+    if (!remoteSt || !remoteSt.days) return JSON.parse(JSON.stringify((localSt && localSt.days) || {}));
+    [localSt, remoteSt].forEach(function (st) {
+      Object.keys((st && st.days) || {}).forEach(function (d) { dates[d] = true; });
+    });
+    Object.keys(dates).sort().forEach(function (d) {
+      var bd = baseSt && baseSt.days && baseSt.days[d];
+      var ld = localSt && localSt.days && localSt.days[d];
+      var rd = remoteSt && remoteSt.days && remoteSt.days[d];
+      var day = {};
+      keyUnion(bd, ld, rd).forEach(function (k) {
+        if (k === 'tasks') return;
+        var v = pick3(bd ? bd[k] : undefined, ld ? ld[k] : undefined, rd ? rd[k] : undefined);
+        if (v !== undefined) day[k] = v;
+      });
+      day.tasks = {};
+      var members = keyUnion(bd && bd.tasks, ld && ld.tasks, rd && rd.tasks);
+      members.forEach(function (mid) {
+        var list = mergeTaskList(
+          bd && bd.tasks && bd.tasks[mid],
+          ld && ld.tasks && ld.tasks[mid],
+          rd && rd.tasks && rd.tasks[mid]
+        );
+        var localHad = !!(ld && ld.tasks && ld.tasks[mid]);
+        if (list.length || localHad) day.tasks[mid] = list;
+      });
+      out[d] = day;
+    });
+    return out;
+  }
+
+  /** 도장판 합치기 — { jjini: { '날짜': 'auto'|'manual' } } */
+  function mergeStamps(baseSt, localSt, remoteSt) {
+    var out = {};
+    keyUnion(localSt && localSt.stamps, remoteSt && remoteSt.stamps).forEach(function (mid) {
+      var b = baseSt && baseSt.stamps && baseSt.stamps[mid];
+      var l = localSt && localSt.stamps && localSt.stamps[mid];
+      var r = remoteSt && remoteSt.stamps && remoteSt.stamps[mid];
+      var map = {};
+      keyUnion(b, l, r).forEach(function (d) {
+        var v = pick3Keep(b ? b[d] : undefined, l ? l[d] : undefined, r ? r[d] : undefined);
+        if (v != null) map[d] = v;
+      });
+      if (Object.keys(map).length) out[mid] = map;
+    });
+    return out;
+  }
+
+  /** 아킬레스건 벌점 기록 합치기 — 이미 깎은 날짜가 지워지지 않도록 */
+  function mergePenalties(baseSt, localSt, remoteSt) {
+    var out = {};
+    keyUnion(localSt && localSt.penalties, remoteSt && remoteSt.penalties).forEach(function (mid) {
+      var b = baseSt && baseSt.penalties && baseSt.penalties[mid];
+      var l = localSt && localSt.penalties && localSt.penalties[mid];
+      var r = remoteSt && remoteSt.penalties && remoteSt.penalties[mid];
+      var map = {};
+      keyUnion(b, l, r).forEach(function (d) {
+        var v = pick3Keep(b ? b[d] : undefined, l ? l[d] : undefined, r ? r[d] : undefined, 'max');
+        if (v != null) map[d] = Math.min(ACHILLES_PENALTY, Math.max(0, numOf(v)));
+      });
+      if (Object.keys(map).length) out[mid] = map;
+    });
+    return out;
+  }
+
+  /** 보상 받은 기록 — 받은 것은 지우지 않고 합칩니다 */
+  function mergeClaims(localSt, remoteSt) {
+    var out = [];
+    var seen = {};
+    [localSt, remoteSt].forEach(function (st) {
+      (Array.isArray(st && st.claims) ? st.claims : []).forEach(function (c) {
+        if (!c || c.id == null || seen[c.id]) return;
+        seen[c.id] = true;
+        out.push(Object.assign({}, c));
+      });
+    });
+    out.sort(function (a, b) { return numOf(a.at) - numOf(b.at); });
+    return out;
+  }
+
+  /** 루틴 목록·책·일정처럼 id 가 있는 목록 합치기 */
+  function mergeListById(bList, lList, rList) {
+    var bl = Array.isArray(bList) ? bList : [];
+    var ll = Array.isArray(lList) ? lList : [];
+    if (!Array.isArray(rList)) return JSON.parse(JSON.stringify(ll));  /* 서버에 칸이 없음(예전 기록) */
+    var rl = rList;
+    var bMap = idMap(bl), rMap = idMap(rl);
+    var used = {};
+    var out = [];
+    function push(it) {
+      if (!it || it.id == null || used[it.id]) return;
+      used[it.id] = true;
+      out.push(it);
+    }
+    function mergeOne(b, l, r) {
+      var merged = {};
+      keyUnion(b, l, r).forEach(function (k) {
+        var v = pick3(b ? b[k] : undefined, l[k], r[k]);
+        if (v !== undefined) merged[k] = v;
+      });
+      if (merged.id == null) merged.id = (l.id != null ? l.id : r.id);
+      return merged;
+    }
+    ll.forEach(function (li) {
+      if (!li || li.id == null) return;
+      var bi = bMap[li.id], ri = rMap[li.id];
+      if (ri) { push(mergeOne(bi, li, ri)); return; }
+      if (bi && sameValue(bi, li)) return;
+      push(Object.assign({}, li));
+    });
+    rl.forEach(function (ri) {
+      if (!ri || ri.id == null || used[ri.id]) return;
+      var bi = bMap[ri.id];
+      if (bi && sameValue(bi, ri)) return;
+      push(Object.assign({}, ri));
+    });
+    return out;
+  }
+
+  function mergeRoutines(baseSt, localSt, remoteSt) {
+    var out = {};
+    keyUnion(localSt && localSt.routines, remoteSt && remoteSt.routines).forEach(function (mid) {
+      out[mid] = mergeListById(
+        baseSt && baseSt.routines && baseSt.routines[mid],
+        localSt && localSt.routines && localSt.routines[mid],
+        remoteSt && remoteSt.routines && remoteSt.routines[mid]
+      );
+    });
+    return out;
+  }
+
+  /** 🐣 파트너 — 라인별 EXP 는 한쪽만 바뀌었으면 그쪽, 양쪽이면 큰 값 */
+  function mergePet(baseSt, localSt, remoteSt) {
+    var lp = normalizePet(localSt && localSt.pet);
+    if (!remoteSt || !remoteSt.pet) return lp;   /* 서버에 파트너 칸이 없음(예전 기록) → 이 기기 기록 유지 */
+    var rp = normalizePet(remoteSt.pet);
+    var bp = (baseSt && baseSt.pet) ? normalizePet(baseSt.pet) : null;
+    var out = blankPet();
+
+    keyUnion(bp && bp.progress, lp.progress, rp.progress).forEach(function (id) {
+      if (!PET_ID_RE.test(id)) return;
+      var v = pick3(bp && bp.progress[id] != null ? bp.progress[id] : undefined,
+        lp.progress[id], rp.progress[id], 'max');
+      if (v == null) return;
+      var n = Math.min(PET_XP_MAX, Math.max(0, Math.floor(numOf(v))));
+      if (n > 0) out.progress[id] = n;
+    });
+
+    out.completed = [];
+    lp.completed.concat(rp.completed).forEach(function (id) {
+      if (out.completed.indexOf(id) >= 0) return;
+      out.completed.push(id);
+    });
+
+    PET_CHEER_KINDS.forEach(function (k) {
+      out.cheers[k] = pick3(bp ? bp.cheers[k] : undefined, lp.cheers[k], rp.cheers[k], 'max');
+    });
+
+    keyUnion(lp.bookDates, rp.bookDates).forEach(function (d) { out.bookDates[d] = 1; });
+
+    var active = pick3(bp ? bp.activeId : undefined, lp.activeId, rp.activeId);
+    out.activeId = PET_ID_RE.test(String(active || '')) ? String(active) : PET_DEFAULT;
+    if (out.progress[out.activeId] == null) out.progress[out.activeId] = 0;
+    out.xp = petXpOf(out);
+    return out;
+  }
+
+  function mergeSettings(baseSt, localSt, remoteSt) {
+    var b = baseSt && baseSt.settings;
+    var l = localSt && localSt.settings;
+    var r = remoteSt && remoteSt.settings;
+    var out = {};
+    keyUnion(b, l, r).forEach(function (k) {
+      var v = pick3(b ? b[k] : undefined, l ? l[k] : undefined, r ? r[k] : undefined);
+      if (v !== undefined) out[k] = v;
+    });
+    if (!out.place || !out.place.name) out.place = blankState().settings.place;
+    return out;
+  }
+
+  function mergeSeeds(baseSt, localSt, remoteSt) {
+    var out = {};
+    [baseSt, localSt, remoteSt].forEach(function (st) {
+      var seeds = st && st.seeds;
+      if (!seeds || typeof seeds !== 'object') return;
+      Object.keys(seeds).forEach(function (k) { if (seeds[k]) out[k] = true; });
+    });
+    return out;
+  }
+
+  /** 할 일 완료·벌점·보상으로 달라진 별 개수 (기준 기록 → 합친 기록) */
+  function starDelta(baseSt, targetSt, memberId) {
+    var delta = 0;
+    var dates = keyUnion(baseSt && baseSt.days, targetSt && targetSt.days);
+    dates.forEach(function (d) {
+      var bList = idMap(baseSt && baseSt.days && baseSt.days[d] && baseSt.days[d].tasks && baseSt.days[d].tasks[memberId]);
+      var tList = idMap(targetSt && targetSt.days && targetSt.days[d] && targetSt.days[d].tasks && targetSt.days[d].tasks[memberId]);
+      keyUnion(bList, tList).forEach(function (id) {
+        var bt = bList[id], tt = tList[id];
+        delta += (tt && tt.done === true ? 1 : 0) - (bt && bt.done === true ? 1 : 0);
+        var bp = bt && bt.penaltyPaid != null ? numOf(bt.penaltyPaid) : 0;
+        var tp = tt && tt.penaltyPaid != null ? numOf(tt.penaltyPaid) : 0;
+        delta -= (tp - bp);
+      });
+    });
+    var claims = function (st) {
+      var sum = 0;
+      (Array.isArray(st && st.claims) ? st.claims : []).forEach(function (c) {
+        if (c && c.member === memberId) sum += numOf(c.stars);
+      });
+      return sum;
+    };
+    delta -= (claims(targetSt) - claims(baseSt));
+    return delta;
+  }
+
+  function mergeMembers(baseSt, localSt, remoteSt, mergedSt) {
+    var out = [];
+    var seen = {};
+    if (!remoteSt || !Array.isArray(remoteSt.members)) {
+      return JSON.parse(JSON.stringify((localSt && localSt.members) || blankState().members));
+    }
+    function mergedMember(id) {
+      var b = null, l = null, r = null;
+      (baseSt && baseSt.members || []).forEach(function (m) { if (m && m.id === id) b = m; });
+      (localSt && localSt.members || []).forEach(function (m) { if (m && m.id === id) l = m; });
+      (remoteSt && remoteSt.members || []).forEach(function (m) { if (m && m.id === id) r = m; });
+      if (!l && !r) return null;
+      if (!l) return Object.assign({}, r);
+      if (!r) return Object.assign({}, l);
+      var m = {};
+      keyUnion(b, l, r).forEach(function (k) {
+        if (k === 'stars') return;
+        var v = pick3(b ? b[k] : undefined, l[k], r[k]);
+        if (v !== undefined) m[k] = v;
+      });
+      m.id = id;
+      var bs = b ? numOf(b.stars) : null;
+      var ls = numOf(l.stars);
+      var rs = numOf(r.stars);
+      if (bs == null) m.stars = Math.max(ls, rs);            /* 기준이 없을 때는 큰 쪽(별을 잃지 않게) */
+      else if (ls === rs) m.stars = ls;
+      else if (ls === bs) m.stars = rs;                      /* 이 기기 별 변화 없음 */
+      else if (rs === bs) m.stars = ls;                      /* 서버 별 변화 없음 */
+      else m.stars = Math.max(0, bs + starDelta(baseSt, mergedSt, id));   /* 둘 다 바뀜 */
+      return m;
+    }
+    (localSt && localSt.members || []).forEach(function (m) {
+      if (!m || !m.id || seen[m.id]) return;
+      seen[m.id] = true;
+      var merged = mergedMember(m.id);
+      if (merged) out.push(merged);
+    });
+    (remoteSt && remoteSt.members || []).forEach(function (m) {
+      if (!m || !m.id || seen[m.id]) return;
+      seen[m.id] = true;
+      var merged = mergedMember(m.id);
+      if (merged) out.push(merged);
+    });
+    return out.length ? out : blankState().members;
+  }
+
+  /**
+   * 세 기록을 항목별로 합친 새 상태를 돌려줍니다 (이 기기 상태는 건드리지 않습니다).
+   * base 가 null 이면 '한쪽이라도 있으면 남기는' 안전한 합집합으로 합칩니다.
+   */
+  function mergeState(localData, baseData, remoteData) {
+    var local = localData || blankState();
+    var base = baseData || null;
+    var remote = remoteData || null;
+    if (!remote) return local;
+
+    var out = {
+      version: SCHEMA,
+      createdAt: Math.min(
+        numOf(local.createdAt) || Infinity,
+        numOf(remote.createdAt) || Infinity
+      ),
+      settings: mergeSettings(base, local, remote),
+      members: [],
+      routines: {},
+      days: {},
+      stamps: {},
+      claims: [],
+      penalties: {},
+      parentNotesByDate: {},
+      parentNotes: blankNotes(),
+      pet: blankPet(),
+      seeds: {}
+    };
+    out.days = mergeDays(base, local, remote);
+    out.claims = mergeClaims(local, remote);
+    out.penalties = mergePenalties(base, local, remote);
+    out.routines = mergeRoutines(base, local, remote);
+    out.stamps = mergeStamps(base, local, remote);
+    out.seeds = mergeSeeds(base, local, remote);
+    out.members = mergeMembers(base, local, remote, out);
+    out.pet = mergePet(base, local, remote);
+    out.parentNotesByDate = mergeNotesByDate(
+      normalizeNotesByDate(local.parentNotesByDate),
+      normalizeNotesByDate(remote.parentNotesByDate)
+    );
+    out.parentNotes = notesOnDate(out.parentNotesByDate, todayISO());
+    if (!out.createdAt || !isFinite(out.createdAt)) out.createdAt = Date.now();
+    return out;
+  }
+
   /* ---------------- 공개 API ---------------- */
   var api = {
     KEY: KEY,
@@ -839,6 +1274,8 @@
     },
 
     get: function () { return state; },
+    /* 화면에 다시 그리라고 알립니다 (준비·독서·일정만 바뀌었을 때) */
+    notify: function () { notify(); },
     subscribe: function (fn) {
       listeners.push(fn);
       return function () { listeners = listeners.filter(function (f) { return f !== fn; }); };
@@ -1196,7 +1633,7 @@
       persist(false);
     },
 
-    /** 다른 기기에서 온 기록을 그대로 반영합니다 (실시간 동기화). */
+    /** 다른 기기에서 온 기록을 그대로 반영합니다 (기기 기록을 처음 받을 때). */
     applyRemote: function (data) {
       if (!data || typeof data !== 'object') return state;
       state = migrate(data);
@@ -1204,6 +1641,31 @@
       try { localStorage.setItem(PET_KEY, JSON.stringify(state.pet || null)); } catch (e) { /* noop */ }
       notify();
       return state;
+    },
+
+    /** 합친 기록을 그대로 이 기기 기록으로 씁니다. { state, changed } 를 돌려줍니다. */
+    applyMerged: function (data) {
+      if (!data || typeof data !== 'object') return { state: state, changed: false };
+      var next = migrate(data);
+      var changed = !sameValue(next, state);
+      if (!changed) return { state: state, changed: false };
+      state = next;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 용량 초과 등 */ }
+      try { localStorage.setItem(PET_KEY, JSON.stringify(state.pet || null)); } catch (e) { /* noop */ }
+      notify();
+      return { state: state, changed: true };
+    },
+
+    /** base(마지막으로 서버와 같았던 기록) 기준으로 서버 기록을 항목별 병합해 반영합니다. */
+    mergeRemote: function (remoteData, baseData) {
+      if (!remoteData || typeof remoteData !== 'object') return { state: state, changed: false };
+      var merged = mergeState(state, baseData || null, remoteData);
+      return api.applyMerged(merged);
+    },
+
+    /** 세 기록을 합친 결과만 계산합니다 (저장 없음 — 점검·검사용) */
+    mergeState: function (localData, baseData, remoteData) {
+      return mergeState(localData, baseData, remoteData);
     },
 
     /** ⚠️ 아킬레스건 운동 미완료 벌점 정리 — 앱을 열 때·날짜가 바뀔 때·다른 기기 기록을 받을 때 부릅니다.
