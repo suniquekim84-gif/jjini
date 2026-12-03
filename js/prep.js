@@ -277,7 +277,8 @@
     toggleBed: toggleBed,
     bedStatus: bedStatus,
     clear: function () {
-      try { localStorage.removeItem(KEY); } catch (e) { /* noop */ }
+      /* 빈 기록을 남겨, 다른 기기와 합칠 때 '지운 것'이 이깁니다. */
+      write({});
     }
   };
 })();
