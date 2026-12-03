@@ -12,10 +12,11 @@
   var Weather = window.FamilyWeather;
   var Sound = window.FamilySound;
   var Reminder = window.FamilyReminder;
+  var Pets = window.FamilyPets;   /* 🐣 파트너 캐릭터 & 진화 도감 */
 
   var DAYS = ['일', '월', '화', '수', '목', '금', '토'];
   var TINTS = { jjini: '' };
-  var SHEETS = ['sheet-settings', 'sheet-calendar', 'sheet-timetable', 'sheet-school-week', 'sheet-task', 'sheet-lecture', 'sheet-book', 'sheet-note', 'sheet-book-archive', 'sheet-note-archive'];
+  var SHEETS = ['sheet-settings', 'sheet-calendar', 'sheet-timetable', 'sheet-school-week', 'sheet-task', 'sheet-lecture', 'sheet-book', 'sheet-note', 'sheet-book-archive', 'sheet-note-archive', 'sheet-pet'];
   var TABS = ['today', 'prep', 'todo', 'lecture'];
   var currentTab = 'today';
 
@@ -442,21 +443,291 @@
     }).join('');
   }
 
-  /* ---------------- 가족 카드 ---------------- */
+  /* ---------------- 가족 카드 (🐣 파트너 키우기) ---------------- */
+
+  /** 받침에 따라 '으로/로' 를 고릅니다 (피카츄로 · 망나뇽으로) */
+  function josa(word, withJong, noJong) {
+    var s = String(word || '');
+    if (!s) return noJong;
+    var code = s.charCodeAt(s.length - 1);
+    if (code < 0xAC00 || code > 0xD7A3) return noJong;
+    return ((code - 0xAC00) % 28) ? withJong : noJong;
+  }
+
   function renderMembers() {
+    var pet = Store.pet();
+    var route = Pets ? Pets.route(pet.activeId) : null;
+    var stage = Pets && route ? Pets.stageIndex(route, pet.xp) : 0;
+    var done = pet.completed.indexOf(pet.activeId) >= 0 && pet.xp >= pet.max;
+    var next = Pets && route ? Pets.nextAt(route, pet.xp) : null;
+    var nextIsFinal = next != null && next >= pet.max;
+    var nextName = Pets && route ? Pets.stageName(pet.activeId, Math.min(route.stages.length - 1, stage + 1)) : '';
+    var nextText = done
+      ? '🏆 도감 완성! 새 파트너를 골라 볼까요?'
+      : (nextIsFinal
+        ? '⭐ ' + Math.max(0, next - pet.xp) + '개 더 모으면 도감 완성!'
+        : '⭐ ' + Math.max(0, (next == null ? 0 : next) - pet.xp) + '개 더 모으면 ' + nextName + josa(nextName, '으로', '로'));
+    var pct = Math.max(0, Math.min(100, Math.round((pet.xp / pet.max) * 100)));
+    var badge = done ? '완성 🏆' : (stage + 1) + '단계';
+
     byId('member-list').innerHTML = state.members.map(function (m) {
-      return '<article class="member-card">' +
-        '<div class="member-avatar">' + Chars.svg(m.char) + '</div>' +
-        '<div class="member-info">' +
-          '<p class="member-name">' + esc(m.name) + '</p>' +
-          '<p class="member-sub">' + esc(m.sub || '') + '</p>' +
+      /* 아이가 아니거나 캐릭터 그림을 못 그리는 상황이면 예전 카드 그대로 */
+      if (m.role !== 'kid' || !route) {
+        return '<article class="member-card">' +
+          '<div class="member-avatar">' + Chars.svg(m.char) + '</div>' +
+          '<div class="member-info">' +
+            '<p class="member-name">' + esc(m.name) + '</p>' +
+            '<p class="member-sub">' + esc(m.sub || '') + '</p>' +
+          '</div>' +
+          '<div class="member-stars" aria-label="' + esc(m.name) + ' 별 ' + (m.stars || 0) + '개">' +
+            '<span class="star-big"><span class="star-emoji">⭐️</span><b>' + (m.stars || 0) + '</b></span>' +
+            '<span class="piggy">모은 별</span>' +
+          '</div>' +
+        '</article>';
+      }
+
+      return '<article class="member-card pet-card" data-stage="' + (stage + 1) + '">' +
+        '<div class="member-top">' +
+          '<div class="member-avatar pet-avatar">' + Pets.figure(pet.activeId, stage) + '</div>' +
+          '<div class="member-info">' +
+            '<p class="member-name">' + esc(m.name) +
+              ' <span class="pet-badge" data-stage="' + (stage + 1) + '">' + badge + '</span></p>' +
+            '<p class="member-sub">🐣 파트너 ' + esc(Pets.stageName(pet.activeId, stage)) + '</p>' +
+            '<p class="pet-line">' + esc(Pets.lineText(route)) + '</p>' +
+          '</div>' +
+          '<div class="member-stars" aria-label="' + esc(m.name) + ' 별 ' + (m.stars || 0) + '개">' +
+            '<span class="star-big"><span class="star-emoji">⭐️</span><b>' + (m.stars || 0) + '</b></span>' +
+            '<span class="piggy">모은 별</span>' +
+          '</div>' +
         '</div>' +
-        '<div class="member-stars" aria-label="' + esc(m.name) + ' 별 ' + (m.stars || 0) + '개">' +
-          '<span class="star-big"><span class="star-emoji">⭐️</span><b>' + (m.stars || 0) + '</b></span>' +
-          '<span class="piggy">모은 별</span>' +
-        '</div>' +
+        '<button class="pet-strip" type="button" data-action="open-pet" aria-label="파트너와 도감 열기">' +
+          '<span class="pet-strip-row">' +
+            '<span class="pet-exp">EXP <b>' + pet.xp + '</b>/' + pet.max + '</span>' +
+            '<span class="pet-bar"><i style="width:' + pct + '%"></i></span>' +
+            '<span class="pet-open">도감·바꾸기</span>' +
+          '</span>' +
+          '<span class="pet-next">' + nextText + '</span>' +
+        '</button>' +
       '</article>';
     }).join('');
+
+    celebratePet();
+  }
+
+  /* ---------------- 🐣 파트너 & 도감 시트 ---------------- */
+  var petView = 'evolve';          /* evolve | cheer | dex */
+  var petCheerText = '';
+  var petSeen = null;              /* 진화·완성을 한 번만 알리려고 직전 모습을 기억해요 */
+
+  function petMoment() {
+    var pet = Store.pet();
+    var route = Pets ? Pets.route(pet.activeId) : null;
+    return {
+      id: pet.activeId,
+      xp: pet.xp,
+      max: pet.max,
+      stage: route ? Pets.stageIndex(route, pet.xp) : 0,
+      complete: pet.completed.indexOf(pet.activeId) >= 0 && pet.xp >= pet.max
+    };
+  }
+
+  /** EXP 가 올라 진화하거나 도감을 완성한 순간을 축하해요 (다른 기기 기록도 포함) */
+  function celebratePet() {
+    var now = petMoment();
+    var prev = petSeen;
+    petSeen = now;
+    if (!prev || prev.id !== now.id) return;
+    var route = Pets.route(now.id);
+    if (!route) return;
+
+    if (now.complete && !prev.complete) {
+      if (Sound) Sound.playSuccess();
+      confetti();
+      /* 방금 누른 체크의 안내 토스트를 덮어쓰지 않도록 살짝 뒤에 알려 줍니다 */
+      setTimeout(function () {
+        toast('🏆 ' + route.name + ' 라인 도감 완성! 새 파트너를 골라 볼까요?', {
+          duration: 6000,
+          label: '파트너 고르기',
+          onAction: function () { openPetSheet('dex'); }
+        });
+      }, 90);
+      return;
+    }
+    if (now.stage > prev.stage) {
+      var name = Pets.stageName(now.id, now.stage);
+      if (Sound) Sound.playSuccess();
+      confetti();
+      setTimeout(function () {
+        toast('✨ ' + name + josa(name, '으로', '로') + ' 진화했어요!', { duration: 4200 });
+      }, 90);
+    }
+  }
+
+  function openPetSheet(tab) {
+    petView = tab || 'evolve';
+    petCheerText = '';
+    renderPetSheet();
+    openSheet('sheet-pet');
+  }
+
+  function renderPetSheet() {
+    if (!Pets) return;
+    var pet = Store.pet();
+    var route = Pets.route(pet.activeId);
+    if (!route) return;
+    var stage = Pets.stageIndex(route, pet.xp);
+    var done = pet.completed.indexOf(pet.activeId) >= 0 && pet.xp >= pet.max;
+
+    var hero = byId('pet-sheet-hero');
+    if (hero) {
+      var next = Pets.nextAt(route, pet.xp);
+      var nextName = Pets.stageName(pet.activeId, Math.min(route.stages.length - 1, stage + 1));
+      var heroNext = done ? '🏆 도감 완성' : (next >= pet.max
+        ? '다음은 도감 완성! ⭐ ' + Math.max(0, next - pet.xp) + '개'
+        : '다음 진화까지 ⭐ ' + Math.max(0, next - pet.xp) + '개 · ' + nextName);
+      hero.innerHTML =
+        '<div class="pet-hero-figure">' + Pets.figure(pet.activeId, stage) + '</div>' +
+        '<div class="pet-hero-info">' +
+          '<p class="pet-hero-name">' + esc(Pets.stageName(pet.activeId, stage)) +
+            ' <span class="pet-badge" data-stage="' + (stage + 1) + '">' + (done ? '완성 🏆' : (stage + 1) + '단계') + '</span></p>' +
+          '<p class="pet-hero-line">' + esc(Pets.lineText(route)) + '</p>' +
+          '<div class="pet-bar is-big"><i style="width:' + Math.round((pet.xp / pet.max) * 100) + '%"></i></div>' +
+          '<p class="pet-hero-exp"><b>EXP ' + pet.xp + ' / ' + pet.max + '</b> · ' + heroNext + '</p>' +
+        '</div>';
+    }
+
+    Array.prototype.forEach.call(document.querySelectorAll('#pet-tabs [data-tab]'), function (b) {
+      b.setAttribute('aria-pressed', b.dataset.tab === petView ? 'true' : 'false');
+    });
+
+    var views = { evolve: 'pet-view-evolve', cheer: 'pet-view-cheer', dex: 'pet-view-dex' };
+    Object.keys(views).forEach(function (k) {
+      var box = byId(views[k]);
+      if (box) box.hidden = (k !== petView);
+    });
+
+    /* ① 진화 미리보기 */
+    var evolveBox = byId('pet-view-evolve');
+    if (evolveBox) {
+      var steps = Pets.thresholds(route);
+      var slots = route.stages.map(function (st, i) {
+        var need = i === 0 ? 0 : steps[i - 1];
+        var isNow = i === stage;
+        var reached = i <= stage;
+        return (i ? '<span class="pet-arrow" aria-hidden="true">→</span>' : '') +
+          '<div class="pet-slot' + (isNow ? ' is-now' : '') + (reached ? ' is-reached' : ' is-locked') + '">' +
+            '<div class="pet-slot-figure">' + Pets.figure(pet.activeId, i) + '</div>' +
+            '<p class="pet-slot-name">' + esc(st.name) + '</p>' +
+            '<p class="pet-slot-need">' + (isNow ? '지금' : (i === 0 ? '시작' : 'EXP ' + need)) + '</p>' +
+          '</div>';
+      }).join('');
+      var finalSlot = '<span class="pet-arrow" aria-hidden="true">→</span>' +
+        '<div class="pet-slot is-final' + (done ? ' is-reached' : ' is-locked') + '">' +
+          '<div class="pet-slot-crown" aria-hidden="true">🏆</div>' +
+          '<p class="pet-slot-name">도감 완성</p>' +
+          '<p class="pet-slot-need">EXP ' + pet.max + '</p>' +
+        '</div>';
+      evolveBox.innerHTML =
+        '<p class="pet-view-title">진화 미리보기</p>' +
+        '<div class="pet-evolve-row">' + slots + finalSlot + '</div>' +
+        '<p class="pet-view-note">별을 1개 모을 때마다 EXP 가 1씩 올라요.<br>' +
+          (done ? '이 라인은 도감에 등록됐어요! 아래에서 새 파트너를 골라 보세요.' : '50 EXP 를 채우면 도감 완성!') + '</p>' +
+        (done ? '<button class="btn btn-mint btn-wide" type="button" data-action="pet-tab" data-tab="dex">새 파트너 고르기</button>' : '');
+    }
+
+    /* ② 응원하기 */
+    var cheerBox = byId('pet-view-cheer');
+    if (cheerBox) {
+      cheerBox.innerHTML =
+        '<p class="pet-view-title">' + esc(Pets.stageName(pet.activeId, stage)) + '와 놀아 주기</p>' +
+        '<div class="pet-cheer-stage">' +
+          '<div class="pet-hearts" id="pet-hearts" aria-hidden="true"></div>' +
+          '<p class="pet-cheer-bubble" id="pet-cheer-bubble"></p>' +
+          '<div class="pet-cheer-figure" id="pet-cheer-figure">' + Pets.figure(pet.activeId, stage) + '</div>' +
+        '</div>' +
+        '<div class="pet-cheer-btns">' +
+          '<button class="pet-cheer-btn" type="button" data-action="pet-cheer" data-kind="pet"><span aria-hidden="true">🤚</span>쓰다듬기</button>' +
+          '<button class="pet-cheer-btn" type="button" data-action="pet-cheer" data-kind="snack"><span aria-hidden="true">🍪</span>간식주기</button>' +
+        '</div>' +
+        '<p class="pet-view-note" id="pet-cheer-count"></p>';
+    }
+
+    /* ③ 전체 캐릭터 & 완성 도감 */
+    var dexBox = byId('pet-view-dex');
+    if (dexBox) {
+      var all = Pets.routes();
+      var doneCount = pet.completed.length;
+      var badges = all.filter(function (r) { return pet.completed.indexOf(r.id) >= 0; });
+      var badgeHtml = badges.length
+        ? '<div class="pet-badge-row">' + badges.map(function (r) {
+            return '<span class="pet-medal"><span class="pet-medal-fig">' + Pets.figure(r.id, r.stages.length - 1) + '</span>' +
+              '<b>' + esc(r.name) + '</b><small>🏅 완성</small></span>';
+          }).join('') + '</div>'
+        : '<p class="pet-view-note">아직 완성한 캐릭터가 없어요. 별을 모아 첫 도감을 채워 보세요!</p>';
+
+      var grid = all.map(function (r) {
+        var xp = Math.max(0, Math.min(pet.max, Math.floor(Number(pet.progress[r.id]) || 0)));
+        var isDone = pet.completed.indexOf(r.id) >= 0 && xp >= pet.max;
+        var isNow = r.id === pet.activeId;
+        var state = isNow ? '지금 파트너' : (isDone ? '완성 🏅' : (xp > 0 ? 'EXP ' + xp + '/' + pet.max : '새로 시작'));
+        var stage = Pets.stageIndex(r, xp);
+        return '<button class="pet-dex-card' + (isNow ? ' is-now' : '') + (isDone ? ' is-done' : '') + '" ' +
+          'type="button" data-action="pet-pick" data-route="' + r.id + '" aria-label="' + esc(r.name) + ' 파트너로 고르기">' +
+          '<span class="pet-dex-fig">' + Pets.figure(r.id, stage) + '</span>' +
+          '<span class="pet-dex-name">' + esc(Pets.stageName(r.id, stage)) + '</span>' +
+          '<span class="pet-dex-state">' + state + '</span>' +
+        '</button>';
+      }).join('');
+
+      dexBox.innerHTML =
+        '<p class="pet-view-title">🏅 완성 도감 <span>' + doneCount + ' / ' + all.length + '</span></p>' +
+        badgeHtml +
+        '<p class="pet-view-title">파트너 고르기</p>' +
+        '<p class="pet-view-note">다른 캐릭터를 골라도 지금까지 키운 EXP 는 그대로 남아요. 완성한 캐릭터를 다시 고르면 0 EXP부터 다시 키울 수 있어요.</p>' +
+        '<div class="pet-dex-grid">' + grid + '</div>';
+    }
+
+    if (petView === 'cheer') renderPetCheer();
+  }
+
+  function renderPetCheer() {
+    var pet = Store.pet();
+    var route = Pets.route(pet.activeId);
+    if (!route) return;
+    var stage = Pets.stageIndex(route, pet.xp);
+    var bubble = byId('pet-cheer-bubble');
+    if (bubble) {
+      bubble.textContent = petCheerText || ('안녕! 나는 ' + Pets.stageName(pet.activeId, stage) + '야. 쓰다듬어 줄래? 🐣');
+      bubble.classList.remove('is-pop');
+      void bubble.offsetWidth;
+      bubble.classList.add('is-pop');
+    }
+    var count = byId('pet-cheer-count');
+    if (count) count.textContent = '지금까지 쓰다듬기 ' + pet.cheers.pet + '번 · 간식 ' + pet.cheers.snack + '번';
+    var fig = byId('pet-cheer-figure');
+    if (fig) {
+      fig.classList.remove('is-cheering');
+      void fig.offsetWidth;
+      fig.classList.add('is-cheering');
+    }
+  }
+
+  /** 쓰다듬기·간식주기 때 올라가는 하트/별 */
+  function spawnCheerHearts(kind) {
+    var box = byId('pet-hearts');
+    if (!box) return;
+    var icons = kind === 'snack' ? ['🍪', '✨', '🍖'] : ['💛', '✨', '💗'];
+    for (var i = 0; i < 5; i++) {
+      (function (n) {
+        var s = document.createElement('span');
+        s.className = 'pet-heart';
+        s.textContent = icons[n % icons.length];
+        s.style.left = (30 + Math.random() * 40) + '%';
+        s.style.animationDelay = (n * 90) + 'ms';
+        box.appendChild(s);
+        setTimeout(function () { s.remove(); }, 1600);
+      })(i);
+    }
   }
 
   /* ---------------- 오늘 할 일 ---------------- */
@@ -1634,6 +1905,7 @@
     renderBooks();
     renderNotes();
     if (!byId('sheet-school-week').hidden) renderSchoolWeek();
+    if (!byId('sheet-pet').hidden) renderPetSheet();
     announceAchillesPenalty();
   }
 
@@ -1643,6 +1915,7 @@
     renderBooks();
     renderRewards();
     renderStamps();
+    if (!byId('sheet-pet').hidden) renderPetSheet();
   }
 
   /* ---------------- 페이지(탭) 전환 ---------------- */
@@ -1875,6 +2148,47 @@
       closeSheets();
       renderAfterTaskChange();
       toast('할 일을 지웠어요');
+    },
+
+    'open-pet': function () {
+      openPetSheet('evolve');
+    },
+
+    'pet-tab': function (el) {
+      petView = el.dataset.tab || 'evolve';
+      renderPetSheet();
+    },
+
+    'pet-cheer': function (el) {
+      var kind = el.dataset.kind === 'snack' ? 'snack' : 'pet';
+      var pet = Store.pet();
+      var route = Pets.route(pet.activeId);
+      if (!route) return;
+      var stage = Pets.stageIndex(route, pet.xp);
+      petCheerText = Pets.cheer(kind, pet.activeId, stage);
+      Store.petCheer(kind);
+      renderPetCheer();
+      spawnCheerHearts(kind);
+      if (Sound) Sound.playCheck();
+    },
+
+    'pet-pick': function (el) {
+      var id = el.dataset.route;
+      var route = Pets.route(id);
+      if (!route) return;
+      var already = Store.pet().activeId === id;
+      var res = Store.setPetPartner(id);
+      if (!res) return;
+      if (already) { renderPetSheet(); return; }
+      renderMembers();
+      renderPetSheet();
+      if (Sound) Sound.playCheck();
+      if (res.restart) {
+        toast(route.name + ' 라인을 0 EXP부터 다시 키워요! 🐣');
+      } else {
+        toast(Pets.stageName(id, 0) + '와 함께 키워 볼까요? 🐣');
+        confetti();
+      }
     },
 
     'claim-nintendo': function () {
@@ -2228,15 +2542,19 @@
       } else {
         Books.add(payload);
       }
+      /* 📚 그날 첫 독서 기록이면 파트너 EXP +1 (하루에 한 번만) */
+      var petGain = wasEdit ? 0 : Store.petBookBonus(payload.date);
       closeSheets();
       renderBooks();
       renderRewards();
+      renderMembers();
       if (backToArchive || (!byId('sheet-book-archive').hidden)) { renderBookArchive(); }
       if (backToArchive) openSheet('sheet-book-archive');
       var after = Books.countOn(todayISO);
       if (payload.date === todayISO && after > before) {
         if (Sound) Sound.playSuccess();
-        toast('📚 오늘 기록 완료! 엔트리코딩 +10분 & 냥코 20분이 열렸어요');
+        toast('📚 오늘 기록 완료! 엔트리코딩 +10분 & 냥코 20분이 열렸어요' +
+          (petGain ? ' · 파트너 EXP +1' : ''));
         confetti();
       } else if (wasEdit) {
         toast('독서 기록을 고쳤어요');
@@ -2278,7 +2596,7 @@
     },
 
     'reset': function () {
-      if (!window.confirm('모든 기록을 지울까요?\n할 일, 별, 도장, 준비 체크, 독서 기록, 엄마·아빠 한마디가 모두 사라지고 엄마 일정은 처음 기본 일정으로 들어가요. 되돌릴 수 없어요.')) return;
+      if (!window.confirm('모든 기록을 지울까요?\n할 일, 별, 도장, 준비 체크, 독서 기록, 파트너 캐릭터(도감), 엄마·아빠 한마디가 모두 사라지고 엄마 일정은 처음 기본 일정으로 들어가요. 되돌릴 수 없어요.')) return;
       if (Prep && Prep.clear) Prep.clear();
       if (Books && Books.clear) Books.clear();
       if (Lectures && Lectures.clear) Lectures.clear();
