@@ -597,19 +597,25 @@
   /* ---------------- 로컬 변경 알림 ---------------- */
   function touch() {
     if (applying) return;
-    if (Date.now() < suppressUntil) return;
     if (!ready) return;                 /* 첫 동기화가 끝나기 전에는 이 기기 시각을 쓰지 않습니다
                                            (초기화·마이그레이션 중의 저장이 서버 기록을 덮어쓰지 않도록) */
-    var m = meta();
-    m.updatedAt = Date.now();
-    m.deviceId = deviceId();
-    setMeta(m);
-    setStatus('syncing');
+    /* 다른 기기 기록을 막 반영한 직후(화면 다시 그리기로 생기는 저장)에는
+       바로 올리지 않고, 그 시간이 지난 뒤에 올립니다.
+       (그냥 버리면 사용자가 그 사이에 체크한 것이 다음 확인(10초)까지 미뤄집니다) */
+    var wait = 0;
+    if (Date.now() < suppressUntil) wait = (suppressUntil - Date.now()) + 20;
+    if (!wait) {
+      var m = meta();
+      m.updatedAt = Date.now();
+      m.deviceId = deviceId();
+      setMeta(m);
+      setStatus('syncing');
+    }
     if (pushTimer) clearTimeout(pushTimer);
     pushTimer = setTimeout(function () {
       pushTimer = null;
       push();
-    }, PUSH_DELAY);
+    }, wait || PUSH_DELAY);
   }
 
   /* ---------------- 시작 ---------------- */
