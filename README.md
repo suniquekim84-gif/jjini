@@ -74,6 +74,7 @@ family-dashboard/
 ├── js/
 │   ├── characters.js          캐릭터 SVG (피카츄 = 찌니 · 할 일 그림 타일)
 │   ├── schedule.js            2학기 주간 시간표 데이터 ← 여기만 고치면 됨
+│   ├── daily-study.js         📖 오늘의 영단어·사자성어 120+120 (날짜로 매일 바뀜)
 │   ├── store.js               데이터 저장소 (localStorage + 동기화 어댑터)
 │   ├── lock.js                잠금 화면 (4자리 비밀번호, SHA-256 해시 비교)
 │   ├── weather.js             날씨/미세먼지/동네 검색
@@ -228,6 +229,8 @@ schoolWeek: {
 | `preview-schedule-live.png` | 수업 중일 때(17:30) "지금 수학 중" 표시 |
 | `preview-reward-toast.png` | 문제집을 다 끝냈을 때 보상 해금 알림 |
 | `preview-full.png` | 전체 화면 한 장 |
+| `preview-daily-390.png` | 📖 오늘의 영단어 & 사자성어 (폰 390px) |
+| `preview-daily-1024.png` | 📖 오늘의 영단어 & 사자성어 (태블릿 1024px) |
 
 ---
 
