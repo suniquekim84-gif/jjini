@@ -13,6 +13,7 @@
   var Sound = window.FamilySound;
   var Reminder = window.FamilyReminder;
   var Pets = window.FamilyPets;   /* 🐣 파트너 캐릭터 & 진화 도감 */
+  var DailyStudy = window.FamilyDailyStudy;   /* 📖 오늘의 영단어 & 사자성어 */
 
   var DAYS = ['일', '월', '화', '수', '목', '금', '토'];
   var TINTS = { jjini: '' };
@@ -1437,6 +1438,59 @@
     return d.getFullYear() === thisYear ? head : d.getFullYear() + '년 ' + head;
   }
 
+  /* 📖 오늘의 영단어 & 사자성어 — 기기 날짜로 매일 한 개씩 바뀝니다 */
+  function renderDailyStudy() {
+    var box = byId('study-body');
+    if (!box || !DailyStudy) return;
+    var date = Store.todayISO();
+    var word = DailyStudy.wordFor(date);
+    var idiom = DailyStudy.idiomFor(date);
+    var d = Store.parseDate(date);
+    var sub = byId('daily-study-sub');
+    var dayPill = byId('daily-study-day');
+    if (sub) sub.textContent = (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + DAYS[d.getDay()] + '요일 · 매일 새로 바뀌어요';
+    if (dayPill) dayPill.textContent = DAYS[d.getDay()] + '요일';
+
+    var wordHTML = word
+      ? '<article class="study-card study-word">' +
+          '<p class="study-badge">🔤 오늘의 영단어</p>' +
+          '<div class="study-word-row">' +
+            '<p class="study-word">' + esc(word.word) + '</p>' +
+            '<button class="study-speak" type="button" data-action="speak-word" data-word="' + esc(word.word) + '" ' +
+              'aria-label="' + esc(word.word) + ' 발음 듣기">' +
+              '<span aria-hidden="true">🔊</span><span class="study-speak-label">발음 듣기</span>' +
+            '</button>' +
+          '</div>' +
+          '<p class="study-meaning">' + esc(word.meaning) + '</p>' +
+          '<p class="study-sentence">' + esc(word.sentence) + '</p>' +
+          '<p class="study-korean">' + esc(word.korean) + '</p>' +
+        '</article>'
+      : '';
+
+    var idiomHTML = idiom
+      ? '<article class="study-card study-idiom">' +
+          '<p class="study-badge">📜 오늘의 사자성어</p>' +
+          '<div class="study-idiom-row">' +
+            '<span class="study-hanja">' + esc(idiom.hanja) + '</span>' +
+            '<span class="study-reading">' + esc(idiom.word) + '</span>' +
+          '</div>' +
+          '<div class="study-chars">' +
+            idiom.chars.map(function (c) {
+              return '<span class="study-char">' +
+                '<b>' + esc(c.char) + '</b>' +
+                '<i>' + esc(c.eum) + '</i>' +
+                '<em>' + esc(c.hun) + '</em>' +
+              '</span>';
+            }).join('') +
+          '</div>' +
+          '<p class="study-meaning">' + esc(idiom.meaning) + '</p>' +
+          '<p class="study-example">예) ' + esc(idiom.example) + '</p>' +
+        '</article>'
+      : '';
+
+    box.innerHTML = wordHTML + idiomHTML;
+  }
+
   function renderNotes() {
     var list = byId('note-list');
     if (!list) return;
@@ -1904,6 +1958,7 @@
     renderLectures();
     renderBooks();
     renderNotes();
+    renderDailyStudy();
     if (!byId('sheet-school-week').hidden) renderSchoolWeek();
     if (!byId('sheet-pet').hidden) renderPetSheet();
     announceAchillesPenalty();
@@ -1953,6 +2008,7 @@
       renderMembers();
       renderLectures();
       renderNotes();
+      renderDailyStudy();
     }
 
     if (changed && !silent) window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2404,6 +2460,28 @@
       closeSheets();
       renderLectures();
       toast('일정을 지웠어요');
+    },
+
+    /* 📖 오늘의 영단어 — 발음 듣기 (en-US) */
+    'speak-word': function (el) {
+      var word = el && el.dataset ? el.dataset.word : '';
+      if (!word) return;
+      if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance === 'undefined') {
+        toast('이 브라우저에서는 발음 듣기를 할 수 없어요');
+        return;
+      }
+      try {
+        window.speechSynthesis.cancel();
+        var utter = new window.SpeechSynthesisUtterance(word);
+        utter.lang = 'en-US';
+        utter.rate = 0.85;
+        utter.pitch = 1;
+        window.speechSynthesis.speak(utter);
+        el.classList.add('is-speaking');
+        setTimeout(function () { el.classList.remove('is-speaking'); }, 1200);
+      } catch (e) {
+        toast('발음 듣기가 잠시 안 되네요');
+      }
     },
 
     /* 💌 엄마·아빠 한마디 */
