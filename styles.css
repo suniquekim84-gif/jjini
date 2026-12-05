@@ -1999,7 +1999,8 @@ input { font: inherit; color: inherit; }
   #page-today .family-section { grid-row: 3; }
   #page-today .school-section { grid-row: 4; }
   #page-today .note-section { grid-row: 5; }
-  #page-today .lecture-mini-section { grid-row: 6; }
+  #page-today .daily-study-section { grid-row: 6; }
+  #page-today .lecture-mini-section { grid-row: 7; }
 }
 .page:not([hidden]) { animation: pageIn .24s ease-out; }
 
@@ -3043,6 +3044,12 @@ body {
 .card[data-vibe="lavpeach"] {
   background: linear-gradient(158deg, #EFE8FF 0%, #FFF3E4 64%, #FFFDF8 100%);
   border-color: #E5D8F3;
+}
+.card[data-vibe="study"] {
+  background:
+    radial-gradient(120% 90% at 100% 0%, #E7F2FF 0%, rgba(231, 242, 255, 0) 58%),
+    linear-gradient(158deg, #FFF6D9 0%, #FFFCF1 46%, #E8F8F0 100%);
+  border-color: #F0E0B8;
 }
 
 .weather-card[data-vibe="sky"] {
@@ -4106,4 +4113,192 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .pet-cheer-figure.is-cheering, .pet-cheer-bubble.is-pop, .pet-heart { animation: none; }
+}
+
+/* =====================================================================
+   v47 · 📖 오늘의 영단어 & 사자성어
+   날짜로 매일 바뀌는 작은 학습 카드 (오늘 탭 왼쪽 열, 한마디 아래)
+   ===================================================================== */
+.daily-study-section { padding-bottom: 14px; }
+
+.study-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.study-card {
+  padding: 12px 13px 13px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .9);
+  border: 1px solid #F1E3C4;
+  box-shadow: 0 2px 8px rgba(185, 160, 110, .10), inset 0 1px 0 #fff;
+}
+.study-idiom {
+  border-color: #D6E7DA;
+  background: linear-gradient(170deg, #FDFFFC 0%, #F7FDF9 100%);
+}
+
+.study-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #FFF6DE;
+  border: 1px solid #F1E2BC;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #A98A45;
+  letter-spacing: -0.2px;
+}
+.study-idiom .study-badge {
+  background: #EAF7EE;
+  border-color: #D2E9DA;
+  color: #5E8E70;
+}
+
+.study-word-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-top: 8px;
+}
+
+.study-word {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.6px;
+  color: #3C4E7A;
+  font-family: 'GmarketSansBold', 'NanumSquareRound', sans-serif;
+}
+
+.study-speak {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 6px 11px 6px 9px;
+  border-radius: 999px;
+  border: 1.4px solid #CFE2FA;
+  background: linear-gradient(180deg, #F1F8FF, #E2F0FF);
+  color: #4E7BA8;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform .12s ease, background .18s ease;
+}
+.study-speak span[aria-hidden] { font-size: 13px; line-height: 1; }
+.study-speak:active { transform: scale(.96); }
+.study-speak.is-speaking {
+  background: linear-gradient(180deg, #E4F1FF, #D2E7FF);
+  border-color: #A9CDEF;
+}
+
+.study-meaning {
+  margin-top: 6px;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #4B3B31;
+  word-break: keep-all;
+}
+
+.study-sentence {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #FBF7EA;
+  border: 1px dashed #EDE0C2;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #4A4234;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.study-korean {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #9A8B74;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.study-idiom-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 9px;
+}
+.study-hanja {
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  line-height: 1.2;
+  color: #2F5A46;
+}
+.study-reading {
+  font-size: 15px;
+  font-weight: 800;
+  color: #3F7A5D;
+  letter-spacing: -0.2px;
+}
+
+.study-chars {
+  display: flex;
+  gap: 6px;
+  margin-top: 9px;
+}
+.study-char {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 3px 5px;
+  border-radius: 12px;
+  background: #F4FBF6;
+  border: 1px solid #DDEEE2;
+  text-align: center;
+}
+.study-char b {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #2F5A46;
+}
+.study-char i {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  color: #5B8D6F;
+}
+.study-char em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  color: #93AE9C;
+  white-space: nowrap;
+}
+
+.study-example {
+  margin-top: 7px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #7C8E82;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 430px) {
+  .study-word { font-size: 26px; }
+  .study-hanja { font-size: 22px; letter-spacing: 2px; }
+  .study-card { padding: 11px 11px 12px; }
+  .study-speak { padding: 6px 9px; font-size: 11px; gap: 3px; }
+  .study-speak span[aria-hidden] { font-size: 13px; }
 }
