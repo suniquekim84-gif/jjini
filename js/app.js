@@ -1455,7 +1455,7 @@
       ? '<article class="study-card study-word">' +
           '<p class="study-badge">🔤 오늘의 영단어</p>' +
           '<div class="study-word-row">' +
-            '<p class="study-word">' + esc(word.word) + '</p>' +
+            '<p class="study-word-text">' + esc(word.word) + '</p>' +
             '<button class="study-speak" type="button" data-action="speak-word" data-word="' + esc(word.word) + '" ' +
               'aria-label="' + esc(word.word) + ' 발음 듣기">' +
               '<span aria-hidden="true">🔊</span><span class="study-speak-label">발음 듣기</span>' +
