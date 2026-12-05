@@ -4167,7 +4167,7 @@ body {
   margin-top: 8px;
 }
 
-.study-word {
+.study-word-text {
   font-size: 30px;
   font-weight: 800;
   line-height: 1.15;
@@ -4296,7 +4296,7 @@ body {
 }
 
 @media (max-width: 430px) {
-  .study-word { font-size: 26px; }
+  .study-word-text { font-size: 26px; }
   .study-hanja { font-size: 22px; letter-spacing: 2px; }
   .study-card { padding: 11px 11px 12px; }
   .study-speak { padding: 6px 9px; font-size: 11px; gap: 3px; }
