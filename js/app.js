@@ -17,7 +17,7 @@
 
   var DAYS = ['일', '월', '화', '수', '목', '금', '토'];
   var TINTS = { jjini: '' };
-  var SHEETS = ['sheet-settings', 'sheet-calendar', 'sheet-timetable', 'sheet-school-week', 'sheet-task', 'sheet-lecture', 'sheet-book', 'sheet-note', 'sheet-book-archive', 'sheet-note-archive', 'sheet-pet'];
+  var SHEETS = ['sheet-settings', 'sheet-calendar', 'sheet-timetable', 'sheet-school-week', 'sheet-task', 'sheet-lecture', 'sheet-book', 'sheet-note', 'sheet-book-archive', 'sheet-note-archive', 'sheet-task-archive', 'sheet-pet'];
   var TABS = ['today', 'prep', 'todo', 'lecture'];
   var currentTab = 'today';
 
@@ -42,6 +42,7 @@
   var lectureCtx = { mode: 'add', id: null, manual: false, lecture: false };
   var lectureExpanded = false;
   var bookCtx = { mode: 'add', id: null, fromArchive: false };
+  var taskArchiveLimit = 14;   /* 📋 지난 할 일 — 처음에 보여 줄 날짜 수 */
   var lastToday = null;
   var toastTimer = null;
   var weatherTimer = null;
@@ -778,6 +779,105 @@
     }).join('');
 
     byId('todo-sub').textContent = '오늘 할 일을 하나씩 체크해요';
+    renderTaskArchiveBtn();
+  }
+
+  /* ---------------- 📋 지난 할 일 (날짜별 체크 기록 · 보기 전용) ---------------- */
+  function taskArchiveKids() {
+    var all = (state && state.members) || [];
+    var kids = all.filter(function (m) { return m && m.role === 'kid'; });
+    return kids.length ? kids : all.slice(0, 1);
+  }
+
+  /** 날짜별 → { date, members: [{ member, day }] } 최신순 */
+  function taskArchiveDays() {
+    var byDate = {};
+    var order = [];
+    taskArchiveKids().forEach(function (m) {
+      var list = Store.taskHistory ? Store.taskHistory(m.id) : [];
+      list.forEach(function (d) {
+        if (!byDate[d.date]) { byDate[d.date] = []; order.push(d.date); }
+        byDate[d.date].push({ member: m, day: d });
+      });
+    });
+    order.sort();
+    order.reverse();
+    return order.map(function (date) { return { date: date, members: byDate[date] }; });
+  }
+
+  function renderTaskArchiveBtn() {
+    var btn = byId('btn-task-archive');
+    if (!btn) return;
+    var today = Store.todayISO();
+    var past = taskArchiveDays().filter(function (d) { return d.date !== today; }).length;
+    btn.hidden = past <= 0;
+    btn.textContent = '📋 지난 할 일 보기 · ' + past + '일';
+  }
+
+  function taskArchiveRow(t) {
+    return '<li class="archive-task' + (t.done ? ' is-done' : '') + '">' +
+      '<span class="archive-task-mark" aria-hidden="true">' + (t.done ? '✅' : '⬜') + '</span>' +
+      '<span class="archive-task-text">' + esc(t.text) + '</span>' +
+      '<span class="archive-task-state">' + (t.done ? '완료' : '안 함') + '</span>' +
+    '</li>';
+  }
+
+  function renderTaskArchive() {
+    var box = byId('task-archive-list');
+    if (!box) return;
+    var days = taskArchiveDays();
+    var today = Store.todayISO();
+    var count = byId('task-archive-count');
+    if (count) count.textContent = days.length ? '기록이 있는 날 ' + days.length + '일' : '아직 지난 기록이 없어요';
+
+    if (!days.length) {
+      box.innerHTML = '<div class="archive-empty">' +
+        '<span class="archive-empty-emoji" aria-hidden="true">📋</span>' +
+        '<p class="archive-empty-text">아직 지난 할 일 기록이 없어요.<br />오늘 할 일을 체크하면 여기에 쌓여요.</p>' +
+        '</div>';
+      return;
+    }
+
+    var shown = days.slice(0, taskArchiveLimit);
+    var hidden = days.length - shown.length;
+
+    function summaryOf(d) {
+      if (!d.total) return '<span class="archive-task-count is-empty">기록 없음</span>';
+      var allDone = d.done === d.total;
+      return '<span class="archive-task-count' + (allDone ? ' is-all' : '') + '">' +
+        (allDone ? '모두 완료 🎉' : d.done + '/' + d.total + ' 완료') + '</span>';
+    }
+
+    box.innerHTML = shown.map(function (entry) {
+      var single = entry.members.length === 1;
+      var rows = entry.members.map(function (x) {
+        var d = x.day;
+        if (!d.total) {
+          /* 남겨진 할 일이 없는 날 — 여러 아이면 이름 옆에 '기록 없음' 만 */
+          return single ? ''
+            : '<div class="archive-task-member"><div class="archive-task-sum">' +
+                '<span class="archive-task-name">' + esc(x.member.name) + '</span>' + summaryOf(d) +
+              '</div></div>';
+        }
+        var head = single ? ''
+          : '<div class="archive-task-sum">' +
+              '<span class="archive-task-name">' + esc(x.member.name) + '</span>' + summaryOf(d) +
+            '</div>';
+        return '<div class="archive-task-member">' + head +
+          '<ul class="archive-task-list">' + d.tasks.map(taskArchiveRow).join('') + '</ul></div>';
+      }).join('');
+
+      return '<section class="archive-day">' +
+        '<h3 class="archive-day-title"><span>' + esc(archiveDayLabel(entry.date)) + '</span>' +
+          (entry.date === today ? '<span class="archive-today">오늘</span>' : '') +
+          (single ? summaryOf(entry.members[0].day) : '') +
+        '</h3>' +
+        rows +
+      '</section>';
+    }).join('') +
+    (hidden > 0
+      ? '<button class="archive-more" type="button" data-action="task-archive-more">지난 기록 더 보기 · ' + hidden + '일 더</button>'
+      : '');
   }
 
   /* ---------------- 찌니 보상 트래커 ---------------- */
@@ -1961,6 +2061,7 @@
     renderDailyStudy();
     if (!byId('sheet-school-week').hidden) renderSchoolWeek();
     if (!byId('sheet-pet').hidden) renderPetSheet();
+    if (!byId('sheet-task-archive').hidden) renderTaskArchive();
     announceAchillesPenalty();
   }
 
@@ -2579,6 +2680,17 @@
     'open-book-archive': function () {
       renderBookArchive();
       openSheet('sheet-book-archive');
+    },
+
+    /* 📋 지난 할 일 — 날짜별 체크 기록 (보기 전용) */
+    'open-task-archive': function () {
+      taskArchiveLimit = 14;
+      renderTaskArchive();
+      openSheet('sheet-task-archive');
+    },
+    'task-archive-more': function () {
+      taskArchiveLimit += 30;
+      renderTaskArchive();
     },
 
     'delete-book': function (el) {

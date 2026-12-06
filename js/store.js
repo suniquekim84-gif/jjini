@@ -1296,6 +1296,34 @@
       return list;
     },
 
+    /** 📋 지난 할 일 보기 — 날짜별로 저장된 체크 기록을 최신순으로 돌려줍니다.
+        읽기 전용이라 새 날짜를 만들지 않고(ensureDay 를 부르지 않음), 오늘 이후 날짜는 뺍니다. */
+    taskHistory: function (memberId) {
+      var out = [];
+      var days = (state && state.days) || {};
+      var today = todayISO();
+      Object.keys(days).sort().reverse().forEach(function (date) {
+        if (!NOTE_DATE_RE.test(date) || date > today) return;
+        var day = days[date];
+        var list = day && day.tasks && day.tasks[memberId];
+        if (!Array.isArray(list)) return;
+        out.push({
+          date: date,
+          done: list.filter(function (t) { return t && t.done === true; }).length,
+          total: list.length,
+          tasks: list.map(function (t) {
+            return {
+              id: t && t.id,
+              text: String((t && t.text) || ''),
+              group: (t && t.group) || null,
+              done: !!(t && t.done === true)
+            };
+          })
+        });
+      });
+      return out;
+    },
+
     toggleTask: function (memberId, taskId, dateISO) {
       var date = dateISO || todayISO();
       var task = findTask(memberId, taskId, date);
