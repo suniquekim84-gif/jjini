@@ -3444,6 +3444,89 @@ body {
   color: #98794F;
   background: rgba(255, 253, 247, .82);
 }
+.archive-open-task {
+  border-color: #E7DCC6;
+  color: #8B7558;
+  background: rgba(255, 253, 247, .84);
+}
+
+/* 📋 지난 할 일 — 날짜별 체크 기록 (보기 전용) */
+.archive-view-note {
+  margin: 9px 2px 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #B3A08D;
+}
+.archive-task-member { display: flex; flex-direction: column; gap: 7px; }
+.archive-task-sum { display: flex; align-items: center; gap: 6px; }
+.archive-task-name { font-size: 12px; font-weight: 700; color: #6B5A4A; }
+.archive-task-count {
+  margin-left: auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #F1E2C4;
+  background: #FFF6E2;
+  color: #98794F;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+}
+.archive-task-count.is-all {
+  border-color: #CDE8D3;
+  background: #EEF9F0;
+  color: #4F8A5B;
+}
+.archive-task-count.is-empty {
+  border-color: #EFE7D8;
+  background: rgba(255, 253, 247, .8);
+  color: #B3A08D;
+}
+.archive-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  border-radius: 16px;
+  border: 1px solid #F1E7D4;
+  background: rgba(255, 253, 247, .82);
+  box-shadow: inset 0 1px 0 #fff;
+}
+.archive-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #4A3A30;
+  letter-spacing: -0.2px;
+}
+.archive-task-mark { flex: none; font-size: 12px; line-height: 1.4; }
+.archive-task-text { flex: 1; min-width: 0; word-break: keep-all; }
+.archive-task.is-done .archive-task-text { color: #8D9A87; }
+.archive-task-state {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #B3A08D;
+}
+.archive-task.is-done .archive-task-state { color: #6E9A72; }
+.archive-day-title .archive-task-count { margin-left: auto; }
+.archive-more {
+  align-self: center;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1.4px dashed #E7DCC6;
+  background: rgba(255, 253, 247, .82);
+  color: #8B7558;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform .12s ease;
+}
+.archive-more:active { transform: scale(.99); }
 
 /* 오늘 읽은 책이 없을 때 */
 .book-empty-card {
