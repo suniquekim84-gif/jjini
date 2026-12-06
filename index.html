@@ -225,6 +225,7 @@
         <button class="btn btn-ghost" data-action="add-task" id="btn-add-task">+ 할 일 추가</button>
       </header>
       <div class="todo-list" id="todo-list"><!-- rendered --></div>
+      <button class="archive-open archive-open-task" type="button" data-action="open-task-archive" id="btn-task-archive" hidden>📋 지난 할 일 보기</button>
     </section>
 
     <!-- ================= 독서 기록 (오늘 할 일 바로 아래) ================= -->
@@ -613,6 +614,25 @@
     </div>
     <footer class="sheet-foot">
       <button class="btn btn-primary btn-wide" type="button" data-action="edit-note">✏️ 오늘 한마디 남기기</button>
+    </footer>
+  </section>
+
+  <!-- 📋 지난 할 일 (날짜별 체크 기록 · 보기 전용) -->
+  <section class="sheet" id="sheet-task-archive" role="dialog" aria-modal="true" aria-labelledby="task-archive-title" hidden>
+    <header class="sheet-head">
+      <h2 id="task-archive-title">📋 지난 할 일</h2>
+      <button class="sheet-close" data-close aria-label="닫기">✕</button>
+    </header>
+    <div class="sheet-body">
+      <div class="archive-summary">
+        <p class="archive-total" id="task-archive-count">기록이 있는 날 0일</p>
+        <p class="archive-hint">날짜별로 모아 봐요 · 최신순</p>
+      </div>
+      <p class="archive-view-note">지난 기록은 보기만 할 수 있어요</p>
+      <div class="archive-list" id="task-archive-list"><!-- rendered --></div>
+    </div>
+    <footer class="sheet-foot">
+      <button class="btn btn-primary btn-wide" type="button" data-action="close">오늘 할 일로 돌아가기</button>
     </footer>
   </section>
 
