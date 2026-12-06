@@ -17,6 +17,13 @@
      · 양쪽 다 바뀐 항목 → 규칙(최근 것·큰 값·합집합)
    base 가 없는 기기(v45 이하에서 올라온 기기)도 기록을 잃지 않도록
    합집합으로 안전하게 합칩니다.
+
+   v48 — 올리기(push)도 '읽고 → 합치고 → 올리기'로 바꿨습니다.
+   v47 까지는 병합 없이 이 기기 기록을 그대로 올려서, 태블릿이 잠깐 다른 기기
+   기록을 못 받은 사이(화면 꺼짐·백그라운드)에 그대로 올리면 그 사이 폰에서
+   체크한 매일 할 일이 지워졌습니다. 이제는 올리기 전에 서버 기록과 먼저
+   합치고, 올린 직후 한 번 더 확인해 그 사이에 덮어쓴 기기가 있으면
+   다시 합쳐 되살립니다.
    ------------------------------------------------------------------ */
 (function () {
   'use strict';
@@ -311,35 +318,64 @@
     });
   }
 
-  function push() {
-    if (pushing) { pushAgain = true; return pushing; }
-    var payload = snapshot();
-    var fp = fingerprint(payload);
-    /* 서버에 이미 같은 내용이 있으면 그대로 둡니다 */
-    if (lastRemoteFp && fp === lastRemoteFp) {
-      setStatus('ok');
-      return Promise.resolve(true);
-    }
-    /* 올린 시각을 이 기기에도 적어 둡니다 */
-    setMeta({ updatedAt: payload.updatedAt, deviceId: payload.deviceId });
+  /* 올리기 전에 서버 기록과 먼저 합칩니다 (읽고 → 합치고 → 올리기).
+     v47 까지는 이 기기 기록을 그대로 올려서, 잠깐 다른 기기 기록을 못 받은 사이에
+     올리면 그 사이에 다른 기기에서 체크한 항목이 지워졌습니다.
+     (매일 할 일 체크가 저절로 풀리던 원인) */
+  function pushOnce(attempt) {
     setStatus('syncing');
-    pushing = fetch(BASE + '/rest/v1/' + TABLE, {
-      method: 'POST',
-      headers: headers({
-        'Content-Type': 'application/json',
-        'Prefer': 'resolution=merge-duplicates,return=minimal'
-      }),
-      body: JSON.stringify([{ id: ROW_ID, payload: payload }])
-    }).then(function (res) {
-      if (!res.ok) throw new Error('http ' + res.status);
-      lastRemoteFp = fp;
-      setBase(payload);          /* 이제 서버는 이 내용과 같습니다 */
-      setStatus('ok');
-      return true;
+    return fetchRemote().then(function (remote) {
+      if (remote && remote.updatedAt) {
+        var merged = mergePayload(snapshot(), readBase(), remote);
+        applyMerged(merged);
+        lastRemoteFp = fingerprint(remote);
+        setBase(remote);                 /* 서버가 지금 가진 내용 */
+        if (!needsPush(merged, remote)) {
+          /* 다른 기기가 이미 같은 내용을 올려 두었습니다 — 그대로 둡니다 */
+          setMeta({ updatedAt: remote.updatedAt, deviceId: remote.deviceId });
+          setStatus('ok');
+          return true;
+        }
+      }
+      var payload = snapshot();
+      var fp = fingerprint(payload);
+      /* 올린 시각을 이 기기에도 적어 둡니다 */
+      setMeta({ updatedAt: payload.updatedAt, deviceId: payload.deviceId });
+      return fetch(BASE + '/rest/v1/' + TABLE, {
+        method: 'POST',
+        headers: headers({
+          'Content-Type': 'application/json',
+          'Prefer': 'resolution=merge-duplicates,return=minimal'
+        }),
+        body: JSON.stringify([{ id: ROW_ID, payload: payload }])
+      }).then(function (res) {
+        if (!res.ok) throw new Error('http ' + res.status);
+        lastRemoteFp = fp;
+        setBase(payload);          /* 이제 서버는 이 내용과 같습니다 */
+        /* 확인 — 올린 사이에 다른 기기가 덮어섰다면 그 기록과 다시 합쳐 되살립니다 */
+        if (attempt >= 2) { setStatus('ok'); return true; }
+        return fetchRemote().then(function (now) {
+          if (now && now.updatedAt && fingerprint(now) !== fp) {
+            return pushOnce(attempt + 1);
+          }
+          setStatus('ok');
+          return true;
+        });
+      });
     }).catch(function () {
       setStatus('error');
       return false;
-    }).then(function (ok) {
+    });
+  }
+
+  function push() {
+    if (pushing) { pushAgain = true; return pushing; }
+    /* 서버에 이미 같은 내용이 있으면 그대로 둡니다 */
+    if (lastRemoteFp && fingerprint(snapshot()) === lastRemoteFp) {
+      setStatus('ok');
+      return Promise.resolve(true);
+    }
+    pushing = pushOnce(0).then(function (ok) {
       pushing = null;
       if (pushAgain) {
         pushAgain = false;
@@ -379,7 +415,6 @@
     var changed = false;
     var storeChanged = false;
     applying = true;
-    suppressUntil = Date.now() + 3000;   /* 이 직후 저장은 서버로 되돌려 보내지 않습니다 */
     try {
       if (!sameValue(readJSON(KEYS.prep, null), merged.prep)) {
         writeJSON(KEYS.prep, merged.prep);
@@ -407,6 +442,9 @@
     } finally {
       applying = false;
     }
+    /* 실제로 바뀐 경우에만 잠깐 올리기를 늦춥니다 (그리기 때문에 생기는 저장이
+       서버로 되돌아가지 않도록). 바뀐 것이 없으면 다음 체크를 늦추지 않습니다. */
+    if (changed) suppressUntil = Date.now() + 3000;
     /* 준비·독서·일정만 바뀌었으면 store 쪽에서 화면을 다시 그리지 않으니 직접 알립니다 */
     if (changed && !storeChanged && window.FamilyStore && typeof window.FamilyStore.notify === 'function') {
       try { window.FamilyStore.notify(); } catch (e) { /* noop */ }
