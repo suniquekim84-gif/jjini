@@ -37,78 +37,73 @@
       도덕: 'violet',
       음악: 'amber',
       미술: 'pink',
-      체육: 'mint'
+      체육: 'mint',
+      자율: 'violet'
     },
 
     /* 그날그날 학교 시간표 (주간학습안내 기준)
        · periods : 1교시부터 차례로 { subject, note(선택), test(수행평가 이름, 선택) }
        · prep    : 그날 학교에 챙길 준비물 [{ id, label, emoji }] — '준비' 탭 체크 항목이 됩니다 */
     schoolWeek: {
-      from: '2026-11-30',
-      to: '2026-12-04',
+      from: '2026-12-07',
+      to: '2026-12-11',
       days: {
-        '2026-11-30': {
-          morning: [{ text: '세줄 쓰기' }, { text: '독서' }],
-          periods: [
-            { subject: '도덕' },
-            { subject: '국어' },
-            { subject: '국어' },
-            { subject: '과학' },
-            { subject: '음악', note: '음악회 발표 연습' }
-          ],
-          prep: [
-            { id: 'school-instrument-practice', label: '음악회 연습용 개인 악기', emoji: '🎤' }
-          ]
-        },
-        '2026-12-01': {
+        '2026-12-07': {
           morning: [{ text: '세줄 쓰기' }, { text: '독서' }],
           periods: [
             { subject: '국어' },
-            { subject: '영어' },
-            { subject: '과학' },
-            { subject: '과학' },
-            { subject: '음악', test: '음악회 발표하기' }
+            { subject: '국어' },
+            { subject: '음악', note: '음악회 발표' },
+            { subject: '수학' },
+            { subject: '사회' }
           ],
-          prep: [
-            { id: 'school-instrument', label: '음악회 발표용 개인 악기', emoji: '🎤' }
-          ]
+          prep: []
         },
-        '2026-12-02': {
+        '2026-12-08': {
           morning: [{ text: '세줄 쓰기' }, { text: '독서' }],
           periods: [
             { subject: '국어' },
-            { subject: '체육' },
-            { subject: '과학' },
-            { subject: '과학' },
-            { subject: '과학', test: '실천하는 과학' }
+            { subject: '영어', test: "Culture, Let's Try!" },
+            { subject: '국어' },
+            { subject: '사회' },
+            { subject: '사회' }
           ],
-          prep: [
-            { id: 'school-comfy-clothes', label: '활동하기 편한 복장', emoji: '🧥' }
-          ]
+          prep: []
         },
-        '2026-12-03': {
+        '2026-12-09': {
+          morning: [{ text: '세줄 쓰기' }, { text: '독서' }],
+          periods: [
+            { subject: '자율', note: '전교임원선거' },
+            { subject: '자율', note: '전교임원선거' },
+            { subject: '수학' },
+            { subject: '수학' },
+            { subject: '사회' }
+          ],
+          prep: []
+        },
+        '2026-12-10': {
           morning: [{ text: '독서기록장 제출', strong: true }],
           periods: [
-            { subject: '과학' },
-            { subject: '수학' },
+            { subject: '과학', test: '실천하는 과학' },
             { subject: '국어' },
             { subject: '국어' },
-            { subject: '미술' },
-            { subject: '미술', note: '세계 명절 음식 조사·자료집' }
+            { subject: '자율', note: '통일 교육' },
+            { subject: '미술', note: '세계 명절 음식 모형 만들기' },
+            { subject: '미술', note: '세계 명절 음식 모형 만들기' }
           ],
           prep: [
             { id: 'school-reading-log', label: '독서기록장 제출', emoji: '📖' },
-            { id: 'school-holiday-food-art', label: '세계 명절 음식 그림', emoji: '📝' }
+            { id: 'school-holiday-food-art', label: '세계 명절 음식 그림', emoji: '🎨' }
           ]
         },
-        '2026-12-04': {
+        '2026-12-11': {
           morning: [{ text: '세줄 쓰기' }, { text: '독서' }],
           periods: [
-            { subject: '수학' },
-            { subject: '체육' },
-            { subject: '영어' },
             { subject: '사회' },
-            { subject: '사회' }
+            { subject: '체육' },
+            { subject: '영어', test: "Project, Let's Check!" },
+            { subject: '수학' },
+            { subject: '음악' }
           ],
           prep: [
             { id: 'school-comfy-clothes', label: '활동하기 편한 복장', emoji: '🧥' }
