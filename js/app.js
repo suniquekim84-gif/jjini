@@ -384,8 +384,12 @@
   }
 
   /* ---------------- 이번 주 학교 시간표 (월~금 한눈에) ---------------- */
+  /* 주간학습안내는 주마다 한 덩어리(schoolWeeks)입니다. 오늘이 속한 주를 골라 보여 주고,
+     오늘이 주말·방학처럼 그 주에 없으면 다가오는 주(없으면 마지막 주)를 보여 줍니다. */
   function schoolWeekList() {
-    var week = Sched.schoolWeek;
+    var week = (typeof Sched.schoolWeekFor === 'function')
+      ? Sched.schoolWeekFor(Store.todayISO())
+      : Sched.schoolWeek;
     if (!week || !week.days) return [];
     return Object.keys(week.days).sort().map(function (date) {
       return { date: date, entry: week.days[date] || {} };
