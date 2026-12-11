@@ -136,7 +136,7 @@
             morning: [{ text: '세줄 쓰기' }, { text: '독서' }],
             periods: [
               { subject: '과학' },
-              { subject: '영어', test: '즐거운 나들이, 하얀 나라 내용 복습하기' },
+              { subject: '영어' },
               { subject: '국어' },
               { subject: '국어' },
               { subject: '음악', note: '눈꽃송이' }
@@ -147,7 +147,7 @@
             morning: [{ text: '세줄 쓰기' }, { text: '독서' }],
             periods: [
               { subject: '사회' },
-              { subject: '체육', test: '던지고 잡아 보아요5' },
+              { subject: '체육' },
               { subject: '사회' },
               { subject: '국어' },
               { subject: '국어' }
@@ -159,7 +159,7 @@
           '2026-12-17': {
             morning: [{ text: '세줄 쓰기' }, { text: '독서' }],
             periods: [
-              { subject: '과학', test: '단원 마무리 / 과학으로 통하는 세상' },
+              { subject: '과학' },
               { subject: '수학' },
               { subject: '수학' },
               { subject: '사회' },
