@@ -130,18 +130,21 @@
 
     var dow = dowOf(dateISO);
     var weekday = dow >= 1 && dow <= 5;
+    var Sched = window.FamilySchedule;
+    /* 성탄절 같은 공휴일·휴업일에는 등교 준비·학교 출발 알림을 울리지 않아요 */
+    var holiday = (Sched && typeof Sched.schoolHoliday === 'function') ? Sched.schoolHoliday(dateISO) : null;
+    var schoolDay = weekday && !holiday;
 
-    if (weekday && cfg.school !== 'off') {
+    if (schoolDay && cfg.school !== 'off') {
       out.push({ key: 'school', at: cfg.school, kind: 'school' });
     }
 
     /* 학교 출발 — 평일. 준비 체크와 상관없이 출발 시각을 꼭 알려 줍니다 */
-    if (weekday && cfg.depart !== 'off') {
+    if (schoolDay && cfg.depart !== 'off') {
       out.push({ key: 'depart', at: cfg.depart, kind: 'depart' });
     }
 
     if (weekday && cfg.academyLead > 0) {
-      var Sched = window.FamilySchedule;
       var kid = Sched && Sched.kids ? Sched.kids.jjini : null;
       var day = kid && kid.days ? kid.days[dow] : null;
       var items = (day && day.items) || [];
