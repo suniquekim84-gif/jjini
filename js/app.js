@@ -173,11 +173,16 @@
   }
 
   /* ---------------- 오늘의 학교·학원 일정 ---------------- */
-  function kidStatus(day, now) {
-    var schoolEnd = minutesOf(day.school);
-    var schoolStart = Prep ? Prep.minutesOf(Prep.SCHOOL_DEPART) : 8 * 60 + 30;
-    if (now < schoolStart) return { text: '일정 시작 전', now: false };
-    if (now < schoolEnd) return { text: '학교 다니는 중', now: true };
+  /* opts.holiday(공휴일·휴업일 이름)가 있으면 그날은 학교 수업이 없고,
+     opts.school(그날만 다른 하교 시각)이 있으면 요일 기본 시간 대신 그 시각을 씁니다. */
+  function kidStatus(day, now, opts) {
+    opts = opts || {};
+    if (!opts.holiday) {
+      var schoolEnd = minutesOf(opts.school || day.school);
+      var schoolStart = Prep ? Prep.minutesOf(Prep.SCHOOL_DEPART) : 8 * 60 + 30;
+      if (now < schoolStart) return { text: '일정 시작 전', now: false };
+      if (now < schoolEnd) return { text: '학교 다니는 중', now: true };
+    }
     var i, cur;
     for (i = 0; i < day.items.length; i++) {
       cur = day.items[i];
@@ -190,19 +195,25 @@
       if (minutesOf(day.items[i].start) > now) { next = day.items[i]; break; }
     }
     if (next) return { text: '다음 ' + next.name + ' ' + next.start, now: false };
+    if (opts.holiday && !day.items.length) return { text: '오늘은 학교 쉬는 날 🎉', now: false };
     return { text: '오늘 일정 끝! 🎉', now: false };
   }
 
   function scheduleRow(key) {
     var kid = Sched.kids[key];
     if (!kid) return '';
-    var dow = Store.parseDate(Store.todayISO()).getDay();
+    var today = Store.todayISO();
+    var dow = Store.parseDate(today).getDay();
     var day = kid.days[dow];
     if (!day) return '';
     var now = nowMinutes();
-    var st = kidStatus(day, now);
+    var holiday = (Sched.schoolHoliday && Sched.schoolHoliday(today)) || null;
+    var schoolEnd = (Sched.schoolEndOf ? Sched.schoolEndOf(today) : null) || day.school;
+    var st = kidStatus(day, now, { holiday: holiday, school: schoolEnd });
 
-    var chips = '<span class="chip-subject chip-school">🏫 하교 <b>' + day.school + '</b></span>';
+    var chips = holiday
+      ? '<span class="chip-subject chip-school is-holiday">🏫 ' + esc(holiday) + ' · 학교 휴업</span>'
+      : '<span class="chip-subject chip-school">🏫 하교 <b>' + schoolEnd + '</b></span>';
     chips += day.items.map(function (it) {
       var isNow = now >= minutesOf(it.start) && now <= minutesOf(it.end);
       return '<span class="chip-subject tone-' + tone(it.name) + (isNow ? ' is-now' : '') + '">' +
@@ -249,10 +260,14 @@
   /* 오늘이 schoolWeek 기간 밖이면(주말·방학 등) 미리 보는 날짜를 담아 둡니다. */
   var schoolPreviewDate = null;
 
+  function isSchoolHoliday(dateISO) {
+    return !!(Sched.schoolHoliday && Sched.schoolHoliday(dateISO));
+  }
+
   function schoolTarget() {
     var today = Store.todayISO();
-    if (Sched.schoolDay(today)) return { date: today, preview: false };
-    if (schoolPreviewDate && Sched.schoolDay(schoolPreviewDate)) {
+    if (Sched.schoolDay(today) && !isSchoolHoliday(today)) return { date: today, preview: false };
+    if (schoolPreviewDate && Sched.schoolDay(schoolPreviewDate) && !isSchoolHoliday(schoolPreviewDate)) {
       return { date: schoolPreviewDate, preview: true };
     }
     return null;
@@ -337,11 +352,22 @@
       /* 오늘 시간표가 없는 날 — 지난 주 시간표를 오늘 것처럼 보여 주지 않습니다. */
       var upcoming = Sched.nextSchoolDay(today);
       var isWeekend = d.getDay() === 0 || d.getDay() === 6;
+      var holiday = isSchoolHoliday(today) ? Sched.schoolHoliday(today) : null;
       pill.textContent = DAYS[d.getDay()] + '요일';
       pill.className = 'pill pill-day';
       btn.hidden = !upcoming;
+      if (upcoming) btn.textContent = schoolButtonLabel(upcoming);
+      if (holiday) {
+        sub.textContent = '오늘은 ' + holiday + '이에요';
+        body.innerHTML =
+          '<div class="school-empty is-holiday">' +
+            '<div class="school-empty-emoji">🎄</div>' +
+            '<p class="school-empty-title">' + esc(holiday) + ' · 학교 휴업이에요</p>' +
+            '<p class="school-empty-sub">오늘은 학교에 가지 않아요. 따뜻하고 즐거운 하루 보내요!</p>' +
+          '</div>';
+        return;
+      }
       if (upcoming) {
-        btn.textContent = schoolButtonLabel(upcoming);
         sub.textContent = '오늘은 학교 시간표가 없어요';
         body.innerHTML =
           '<div class="school-empty">' +
@@ -434,6 +460,19 @@
       var isToday = item.date === today;
       var periods = entry.periods || [];
       var tests = periods.filter(function (p) { return p.test; }).length;
+      if (entry.holiday) {
+        return '<article class="sw-day is-holiday' + (isToday ? ' is-today' : '') + '"' +
+            (isToday ? ' aria-current="date"' : '') + '>' +
+          '<header class="sw-day-head">' +
+            '<span class="sw-day-name">' + DAYS[d.getDay()] + '</span>' +
+            '<span class="sw-day-date">' + (d.getMonth() + 1) + '/' + d.getDate() + '</span>' +
+            (isToday ? '<span class="sw-today">오늘</span>' : '') +
+            '<span class="sw-day-meta">휴업</span>' +
+          '</header>' +
+          '<div class="school-holiday"><span class="school-holiday-emoji" aria-hidden="true">🎄</span>' +
+            '<span><b>' + esc(entry.holiday) + '</b> · 학교 휴업이에요</span></div>' +
+        '</article>';
+      }
       return '<article class="sw-day' + (isToday ? ' is-today' : '') + '"' +
           (isToday ? ' aria-current="date"' : '') + '>' +
         '<header class="sw-day-head">' +
@@ -1163,8 +1202,20 @@
           '<p class="prep-free-sub">내일 준비물은 주간 시간표를 보고 미리 챙겨 둬요</p>' +
         '</div>';
     } else {
-      byId('prep-sub').textContent = '오늘 준비물과 취침 시간을 확인해요';
+      var holiday = (Sched.schoolHoliday && Sched.schoolHoliday(dateISO)) || null;
+      byId('prep-sub').textContent = holiday ? '오늘은 ' + holiday + '이에요' : '오늘 준비물과 취침 시간을 확인해요';
 
+      if (holiday) {
+        /* 공휴일·휴업일에는 등교 준비 대신 휴업 안내만 보여 줍니다 */
+        schoolHtml += '<div class="prep-block prep-block-school is-holiday">' +
+          '<div class="prep-head">' +
+            '<span class="prep-title"><span class="prep-title-ic" aria-hidden="true">' + ric('school') + '</span>등교 준비</span>' +
+            '<span class="prep-left">휴업</span>' +
+          '</div>' +
+          '<p class="prep-holiday"><span aria-hidden="true">🎄</span> ' + esc(holiday) + ' · 학교 휴업이에요</p>' +
+          '<p class="prep-note">오늘은 등교 준비가 없어요</p>' +
+        '</div>';
+      } else {
       var schoolDep = Prep.minutesOf(Prep.SCHOOL_DEPART);
       var sState = Prep.status(schoolDep, null, now);
       var items = Prep.schoolList(dateISO);
@@ -1210,6 +1261,7 @@
             : (schoolItems.length ? '학교 준비물까지 하나씩 체크해요' : '안경·외투·핸드폰을 하나씩 체크해요')) +
         '</p>' +
       '</div>';
+      }
 
       var list = Prep.academyList(dateISO, day.items);
       academyHtml += '<div class="prep-block prep-block-academy">' +

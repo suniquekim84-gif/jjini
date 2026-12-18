@@ -48,6 +48,8 @@
     /* 그날그날 학교 시간표 (주간학습안내 기준) — 주간학습안내 한 장이 한 덩어리입니다.
        · periods : 1교시부터 차례로 { subject, note(선택), test(수행평가 이름, 선택) }
        · prep    : 그날 학교에 챙길 준비물 [{ id, label, emoji }] — '준비' 탭 체크 항목이 됩니다
+       · school  : (선택) 그날만 다른 하교 시각 — 예: 5교시만 하는 날 '13:40'. 없으면 요일 기본 시간
+       · holiday : (선택) 공휴일·휴업일 이름 — 예: '성탄절'. 그날은 시간표·등교 대신 휴업으로 보여 줍니다
        · 지난 주 덩어리는 지우지 말고 그대로 두세요. 오늘 시간표가 그 주에 있을 수 있어요. */
     schoolWeeks: [
       {
@@ -182,6 +184,64 @@
             ]
           }
         }
+      },
+      {
+        from: '2026-12-21',
+        to: '2026-12-25',
+        days: {
+          '2026-12-21': {
+            morning: [{ text: '세줄 쓰기' }, { text: '독서' }],
+            periods: [
+              { subject: '국어' },
+              { subject: '국어' },
+              { subject: '미술', note: '디지털 도구로 그리는 그림' },
+              { subject: '미술', note: '그림판으로 그리기' },
+              { subject: '음악', note: '기악 합주 꼬마 눈사람' }
+            ],
+            prep: []
+          },
+          '2026-12-22': {
+            morning: [{ text: '독서' }],
+            periods: [
+              { subject: '수학' },
+              { subject: '영어' },
+              { subject: '국어' },
+              { subject: '국어' },
+              { subject: '음악', note: '자람 확인하기' }
+            ],
+            prep: []
+          },
+          '2026-12-23': {
+            morning: [{ text: '독서' }],
+            periods: [
+              { subject: '사회' },
+              { subject: '체육' },
+              { subject: '국어' },
+              { subject: '국어' },
+              { subject: '자율', note: '경제금융교육·모둠별 보드게임' }
+            ],
+            prep: [
+              { id: 'school-comfy-clothes', label: '활동하기 편한 복장', emoji: '🧥' }
+            ]
+          },
+          '2026-12-24': {
+            school: '13:40',
+            morning: [{ text: '독서' }],
+            periods: [
+              { subject: '과학', note: '단원 마무리·과학책 읽기' },
+              { subject: '수학' },
+              { subject: '미술', note: '겨울 장식품 만들기' },
+              { subject: '미술', note: '겨울 장식품 만들기' },
+              { subject: '체육' }
+            ],
+            prep: [
+              { id: 'school-comfy-clothes', label: '활동하기 편한 복장', emoji: '🧥' }
+            ]
+          },
+          '2026-12-25': {
+            holiday: '성탄절'
+          }
+        }
       }
     ],
 
@@ -217,7 +277,25 @@
       return (week && week.days && week.days[dateISO]) || null;
     },
 
-    /** 오늘 이후 가장 가까운 학교 시간표 날짜 (없으면 null) */
+    /** 그날이 공휴일·휴업일이면 이름(예: '성탄절'), 아니면 null */
+    schoolHoliday: function (dateISO) {
+      var entry = window.FamilySchedule.schoolDay(dateISO);
+      return (entry && entry.holiday) || null;
+    },
+
+    /** 그날의 하교 시각 — 그날 안내(school)가 있으면 그 시각, 없으면 요일 기본 시간 (없는 날은 null) */
+    schoolEndOf: function (dateISO) {
+      var entry = window.FamilySchedule.schoolDay(dateISO);
+      if (entry && entry.holiday) return null;
+      if (entry && entry.school) return entry.school;
+      var p = String(dateISO).split('-');
+      var dow = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12, 0, 0).getDay();
+      var kid = window.FamilySchedule.kids && window.FamilySchedule.kids.jjini;
+      var day = kid && kid.days && kid.days[dow];
+      return (day && day.school) || null;
+    },
+
+    /** 오늘 이후 가장 가까운 학교 시간표 날짜 (공휴일·휴업일은 건너뜀, 없으면 null) */
     nextSchoolDay: function (dateISO) {
       var weeks = window.FamilySchedule.schoolWeeks || [];
       var best = null;
@@ -225,6 +303,7 @@
         var days = (weeks[i] && weeks[i].days) || {};
         var keys = Object.keys(days);
         for (var j = 0; j < keys.length; j++) {
+          if (days[keys[j]] && days[keys[j]].holiday) continue;
           if (keys[j] >= dateISO && (!best || keys[j] < best)) best = keys[j];
         }
       }
