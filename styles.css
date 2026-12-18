@@ -731,6 +731,49 @@ input { font: inherit; color: inherit; }
   word-break: keep-all;
 }
 
+/* 공휴일·휴업일 (예: 성탄절) — 시간표 대신 휴업 안내 */
+.school-empty.is-holiday {
+  background: linear-gradient(120deg, #FFF6F0, #F3FBF5);
+  border-color: #F0DCCB;
+}
+.school-holiday {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 9px 11px;
+  border-radius: 14px;
+  background: #FFF6F0;
+  border: 1px dashed #F0DCCB;
+  font-size: 12.5px;
+  color: #8A6A52;
+  letter-spacing: -0.2px;
+  word-break: keep-all;
+}
+.school-holiday b { color: #B4603A; }
+.school-holiday-emoji { flex: none; font-size: 16px; line-height: 1; }
+.sw-day.is-holiday {
+  border-color: #F0DCCB;
+  background: linear-gradient(170deg, #FFF9F4 0%, #FFFFFF 100%);
+}
+.chip-school.is-holiday {
+  background: #FFF3E8;
+  border-color: #F2D9C4;
+  color: #A2603A;
+}
+.prep-block-school.is-holiday {
+  background: linear-gradient(160deg, #FFF3E8 0%, #FFFBF7 70%, #FFFDFA 100%);
+  border-color: #F2D9C4;
+}
+.prep-holiday {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #A2603A;
+  letter-spacing: -0.2px;
+  word-break: keep-all;
+}
+
 .pill-day.is-preview {
   background: #F1ECFD;
   border-color: #E1D7FA;
